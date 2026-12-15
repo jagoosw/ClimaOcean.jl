@@ -1,27 +1,41 @@
 #!/bin/bash
-#SBATCH -A pi_ey239
+#SBATCH -A prio_ey239
 #SBATCH --job-name=float32-omip
-#SBATCH --partition=gpu_h200
-#SBATCH --gres=gpu:h200:1
-#SBATCH --time=2-00:00:00
+#SBATCH --partition=priority_gpu
+#SBATCH --gpus=h200:1
+#SBATCH --time=3-00:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=96G
+#SBATCH --mem-per-cpu=16G
+#SBATCH --exclude=a1127u05n01
+#SBATCH --output=logs/%x-%A_%a.out
+#SBATCH --mail-type=END,FAIL
 #SBATCH --array=0-8
-#SBATCH --output=logs/%x-%A-%a.out
 
 # The nine members of the experiment: five Float64, three treated Float32, one standard Float32. Submit from
-# this directory, again after a time limit to continue every member from its latest checkpoint:
+# this directory, after `bash link_data.sh` and `sbatch instantiate.sh`. Each task carries on from the latest
+# checkpoint of its member, so submit again after a time limit:
 #
-#   mkdir -p logs && sbatch submit_members.sh            # 50 years
-#   YEARS=1 sbatch --array=0,5 submit_members.sh         # a one-year pair
-#
+#   sbatch submit_members.sh                             # 50 years
+#   YEARS=1 sbatch --array=0,5 --time=6:00:00 submit_members.sh   # a one-year Float64 and treated Float32 pair
+
 members=("Float64 standard 0" "Float64 standard 1" "Float64 standard 2" "Float64 standard 3" "Float64 standard 4"
          "Float32 treated 0" "Float32 treated 1" "Float32 treated 2"
          "Float32 standard 0")
 
-export SINGLE_PRECISION_FORCING=${SINGLE_PRECISION_FORCING:-/nfs/roberts/pi/pi_ey239/js5256/OAEMIP/data/forcing_data}
+IDX=${SLURM_ARRAY_TASK_ID:-0}
+
+# Every input is read from ./data, which `link_data.sh` fills with links to the data already on Bouchet
+[ -d data/JRA55 ] || { echo "no ./data: run 'bash link_data.sh' first"; exit 1; }
+export NUMERICALEARTH_DATA_DIRECTORY=$(pwd)/data
+export SINGLE_PRECISION_FORCING=$NUMERICALEARTH_DATA_DIRECTORY/JRA55
 export SINGLE_PRECISION_OUTPUT=${SINGLE_PRECISION_OUTPUT:-/nfs/roberts/pi/pi_ey239/js5256/output/float32_omip}
 
-julia --project --threads=8 single_precision_member.jl ${members[$SLURM_ARRAY_TASK_ID]} ${YEARS:-50}
+module purge
+module load Julia
+
+echo "[$IDX] ${members[$IDX]} for ${YEARS:-50} years on $(hostname), output in $SINGLE_PRECISION_OUTPUT"
+nvidia-smi --query-gpu=name,driver_version --format=csv
+
+julia --project --threads=4 --gcthreads=4,1 single_precision_member.jl ${members[$IDX]} ${YEARS:-50}

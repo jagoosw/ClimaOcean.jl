@@ -25,11 +25,16 @@ The environment takes Oceananigans, SeawaterPolynomials and NumericalEarth from 
 `Project.toml`.
 
 ```
+bash link_data.sh                                                  # link the input data already on Bouchet into ./data
 mkdir -p logs && sbatch instantiate.sh                             # instantiate and precompile on a GPU node
-julia --project single_precision_member.jl Float32 treated 0 1     # one member for one year
-sbatch submit_members.sh                                           # all nine for 50 years, on Bouchet
+YEARS=1 sbatch --array=0,5 --time=6:00:00 submit_members.sh        # a one-year Float64 and treated Float32 pair
+sbatch submit_members.sh                                           # all nine members for 50 years
 julia --project compare_members.jl <output directory>
 ```
+
+`link_data.sh` links the repeat-year JRA55-do forcing, the eORCA1 mesh, the World Ocean Atlas, SeaWiFS and ECCO
+sea ice files from the OAEMIP data directory into `./data`, and the jobs set `NUMERICALEARTH_DATA_DIRECTORY` to
+it, so nothing is downloaded.
 
 Each member writes the output of `add_omip_diagnostics!`, a checkpoint every year, and
 `<name>_conservation.jld2`: the volume, heat and salt content, mean sea level, level-mean temperature and

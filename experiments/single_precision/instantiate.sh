@@ -1,20 +1,29 @@
 #!/bin/bash
-#SBATCH -A pi_ey239
+#SBATCH -A prio_ey239
 #SBATCH --job-name=float32-omip-instantiate
-#SBATCH --partition=gpu_h200
-#SBATCH --gres=gpu:h200:1
-#SBATCH --time=02:00:00
+#SBATCH --partition=priority_gpu
+#SBATCH --gpus=h200:1
+#SBATCH --time=2:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=64G
+#SBATCH --mem-per-cpu=16G
+#SBATCH --exclude=a1127u05n01
 #SBATCH --output=logs/%x-%j.out
 
 # Instantiate and precompile the environment on a GPU node, so that CUDA precompiles for the GPU the members
 # run on. Submit from this directory, once, before `submit_members.sh`:
 #
 #   mkdir -p logs && sbatch instantiate.sh
+#
+# Needs network access for the package registry and the branches on GitHub.
 
+set -euo pipefail
+
+module purge
+module load Julia
+
+nvidia-smi --query-gpu=name,driver_version --format=csv
 export JULIA_NUM_PRECOMPILE_TASKS=8
 
 julia --project -e 'using Pkg; Pkg.instantiate(); Pkg.precompile(); Pkg.status()'
