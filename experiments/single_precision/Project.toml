@@ -14,6 +14,6 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 
 [sources]
 ClimaOcean = {path = "../.."}
-NumericalEarth = {url = "https://github.com/NumericalEarth/NumericalEarth.jl", rev = "jsw/float32-omip"}
-Oceananigans = {url = "https://github.com/CliMA/Oceananigans.jl", rev = "jsw/float32-3-compensated-accumulation"}
-SeawaterPolynomials = {url = "https://github.com/jagoosw/SeawaterPolynomials.jl", rev = "jsw/float32-1a-recentred-eos"}
+NumericalEarth = {url = "https://github.com/NumericalEarth/NumericalEarth.jl.git", rev = "jsw/float32-omip"}
+Oceananigans = {url = "https://github.com/CliMA/Oceananigans.jl.git", rev = "jsw/float32-3-compensated-accumulation"}
+SeawaterPolynomials = {url = "https://github.com/jagoosw/SeawaterPolynomials.jl.git", rev = "jsw/float32-1a-recentred-eos"}
