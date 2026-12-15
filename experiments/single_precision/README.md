@@ -1,0 +1,52 @@
+# Single-precision OMIP experiment
+
+Does the one-degree OMIP simulation in `Float32` stay inside the spread of a `Float64` ensemble? This is the
+global test of the single-precision work in Oceananigans (CliMA/Oceananigans.jl#6699 to #6702) and
+SeawaterPolynomials (CliMA/SeawaterPolynomials.jl#59).
+
+## Members
+
+All members are `OneDegree(forcing_dataset = RepeatYearJRA55())`: the 1990 repeat year, so every member sees the
+same forcing every year and the spread between members is internal variability alone.
+
+| Members | Float type | Equation of state | Tracer sums | Purpose |
+|---|---|---|---|---|
+| `float64_standard_0` to `_4` | `Float64` | TEOS-10 | plain | the ensemble that bounds each diagnostic |
+| `float32_treated_0` to `_2` | `Float32` | re-centered TEOS-10 | `Compensated()` | the test |
+| `float32_standard_0` | `Float32` | TEOS-10 | plain | shows that the diagnostics detect a failure |
+
+Member 0 is unperturbed. Member `n > 0` adds `1e-3 K × randn × exp(z / 1000 m)` to the initial temperature with
+seed `n` (`SINGLE_PRECISION_PERTURBATION` changes the amplitude). The re-centered equation of state takes its
+reference profiles from the unperturbed initial state, so they are the same in every treated member.
+
+## Running
+
+The environment takes Oceananigans, SeawaterPolynomials and NumericalEarth from the branches named in
+`Project.toml`.
+
+```
+julia --project -e 'using Pkg; Pkg.instantiate()'
+julia --project single_precision_member.jl Float32 treated 0 1     # one member for one year
+mkdir -p logs && sbatch submit_members.sh                          # all nine for 50 years, on Bouchet
+julia --project compare_members.jl <output directory>
+```
+
+Each member writes the output of `add_omip_diagnostics!`, a checkpoint every year, and
+`<name>_conservation.jld2`: the volume, heat and salt content, mean sea level, level-mean temperature and
+salinity, and sea ice and snow volume every 5 days, summed in `Float64` on the CPU from a copy of the state. The
+integrals of `add_omip_diagnostics!` are summed on the device in the model's float type, which in `Float32` is too
+coarse for this comparison.
+
+`compare_members.jl` reports, for each diagnostic averaged over a window of years, the departure of every
+`Float32` member from the `Float64` ensemble mean as a ratio to the ensemble standard deviation.
+
+## What the configuration needed
+
+- `OMIPConfiguration` has `timestepper` and `equation_of_state` settings, and `omip_ocean` builds the equation of
+  state from the initial temperature and salinity.
+- The biharmonic timescale and `henyey_diffusivity` are computed in the float type of the grid.
+- `Oceananigans.defaults.FloatType` is set before the configuration is built, because the closures are built
+  with it.
+- In NumericalEarth, `TotalWaterNormalization` adds its rescaling of temperature and salinity as an increment
+  through the time stepper's `rounding` when one is set. In `Float32` the rescaling factor rounds to one in deep
+  columns.

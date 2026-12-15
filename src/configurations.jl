@@ -52,6 +52,11 @@ Ocean
 - `tracer_advection`: advection of temperature and salinity. Default: seventh-order `WENO`, vertically implicit
   where the Courant number exceeds one.
 - `barotropic_substeps`: substeps of the split-explicit free surface per time step. Default: 300.
+- `timestepper`: the time stepper of the ocean, a name or a time stepper such as
+  `SplitRungeKuttaTimeStepper(rounding = Compensated())`. Default: `:SplitRungeKutta3`.
+- `equation_of_state`: `nothing` for the TEOS-10 equation of state, or a function called as
+  `equation_of_state(grid, T, S; reference_density)` with the initial temperature and salinity, such as
+  `RecenteredTEOS10EquationOfState`. Default: `nothing`.
 - `reference_density`: [kg m⁻³]. Default: 1026.
 - `chlorophyll_dataset`: the chlorophyll climatology attenuating the penetrating shortwave. Default: `SeaWiFSMonthly()`.
 - `initial_condition_dataset`: the temperature and salinity climatology the ocean starts from. Default: `WOAAnnual()`.
@@ -125,6 +130,8 @@ function OMIPConfiguration(; name = "omip",
                              momentum_advection = WENOVectorInvariant(time_discretization = vertically_implicit_advection),
                              tracer_advection = WENO(order = 7, time_discretization = vertically_implicit_advection),
                              barotropic_substeps = 300,
+                             timestepper = :SplitRungeKutta3,
+                             equation_of_state = nothing,
                              reference_density = 1026,
                              chlorophyll_dataset = SeaWiFSMonthly(),
                              initial_condition_dataset = WOAAnnual(),
@@ -164,7 +171,8 @@ function OMIPConfiguration(; name = "omip",
     grid = (; dataset, vertical_coordinate, Nz, minimum_depth, polar_cap_latitude)
 
     ocean = (; vertical_mixing, background_diffusivity, background_viscosity, eddy_closure, biharmonic_timescale,
-               momentum_advection, tracer_advection, barotropic_substeps, reference_density, chlorophyll_dataset,
+               momentum_advection, tracer_advection, barotropic_substeps, timestepper, equation_of_state,
+               reference_density, chlorophyll_dataset,
                initial_condition_dataset, salinity_restoring_dataset, salinity_restoring_piston_velocity,
                total_water_normalization, river_mouth_diffusivity, river_mouth_mixing_depth)
 
@@ -203,7 +211,10 @@ OneDegree(; kwargs...) = OMIPConfiguration(; merge((; name = "one_degree",
 The latitude-dependent internal-wave diffusivity of [Henyey et al. (1986)](@cite henyey1986energy),
 ``κ = \\max(2 × 10⁻⁶, 10⁻⁵ |\\sin φ|)`` m² s⁻¹.
 """
-@inline henyey_diffusivity(λ, φ, z, t) = max(2e-6, 1e-5 * abs(sind(φ)))
+@inline function henyey_diffusivity(λ, φ, z, t)
+    FT = typeof(float(φ))
+    return max(convert(FT, 2e-6), convert(FT, 1e-5) * abs(sind(φ)))
+end
 
 # Exponential vertical spacing over `extent` whose top cell is `surface_spacing` thick
 function surface_refined_exponential_discretization(Nz, extent, surface_spacing)

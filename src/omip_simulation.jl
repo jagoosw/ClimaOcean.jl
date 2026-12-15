@@ -4,15 +4,21 @@
 
 @inline biharmonic_viscosity(i, j, k, grid, ℓx, ℓy, ℓz, clock, fields, λ) = Az(i, j, k, grid, ℓx, ℓy, ℓz)^2 / λ
 
-horizontal_viscosity(::Nothing) = nothing
-horizontal_viscosity(timescale) = HorizontalScalarBiharmonicDiffusivity(ν = biharmonic_viscosity, discrete_form = true, parameters = timescale)
+horizontal_viscosity(::Nothing, grid) = nothing
+horizontal_viscosity(timescale, grid) = HorizontalScalarBiharmonicDiffusivity(ν = biharmonic_viscosity, discrete_form = true,
+                                                                              parameters = convert(eltype(grid), timescale))
 
-function ocean_closure(ocean)
+function ocean_closure(ocean, grid)
     background_mixing = VerticalScalarDiffusivity(κ = ocean.background_diffusivity, ν = ocean.background_viscosity)
-    closures = (ocean.vertical_mixing, ocean.eddy_closure, horizontal_viscosity(ocean.biharmonic_timescale),
+    closures = (ocean.vertical_mixing, ocean.eddy_closure, horizontal_viscosity(ocean.biharmonic_timescale, grid),
                 background_mixing)
     return filter(!isnothing, closures)
 end
+
+# `nothing` leaves `ocean_simulation` its TEOS-10 equation of state
+equation_of_state_kw(::Nothing, grid, T, S, reference_density) = NamedTuple()
+equation_of_state_kw(equation_of_state, grid, T, S, reference_density) =
+    (; equation_of_state = equation_of_state(grid, T, S; reference_density))
 
 # Search far enough for the river mouths to reach the ocean through about 3ᵒ of coastline at any resolution
 function maximum_river_search_radius(grid)
@@ -53,11 +59,20 @@ function omip_ocean(grid, configuration; river_routing = nothing)
     convert_to_absolute_salinity!(salinity_restoring.field_time_series)
     salinity_flux = ConservativeSurfaceFluxRestoring(SurfaceFluxRestoring(salinity_restoring), grid)
 
+    T = CenterField(grid)
+    S = CenterField(grid)
+    set!(T, Metadatum(:temperature; dataset = ocean.initial_condition_dataset))
+    set!(S, Metadatum(:salinity; dataset = ocean.initial_condition_dataset))
+    convert_to_teos10!(T, S)
+    flatten_polar_cap!(T, S, configuration.grid.polar_cap_latitude)
+
     simulation = ocean_simulation(grid;
+                                  equation_of_state_kw(ocean.equation_of_state, grid, T, S, ocean.reference_density)...,
+                                  timestepper = ocean.timestepper,
                                   momentum_advection = ocean.momentum_advection,
                                   tracer_advection = (T = ocean.tracer_advection, S = ocean.tracer_advection),
                                   free_surface = SplitExplicitFreeSurface(grid; substeps = ocean.barotropic_substeps),
-                                  closure = ocean_closure(ocean),
+                                  closure = ocean_closure(ocean, grid),
                                   reference_density = ocean.reference_density,
                                   radiative_forcing = TwoColorRadiation(grid; chlorophyll),
                                   river_routing,
@@ -65,12 +80,6 @@ function omip_ocean(grid, configuration; river_routing = nothing)
                                   river_mouth_mixing_depth = ocean.river_mouth_mixing_depth,
                                   additional_surface_fluxes = (; S = salinity_flux))
 
-    T = CenterField(grid)
-    S = CenterField(grid)
-    set!(T, Metadatum(:temperature; dataset = ocean.initial_condition_dataset))
-    set!(S, Metadatum(:salinity; dataset = ocean.initial_condition_dataset))
-    convert_to_teos10!(T, S)
-    flatten_polar_cap!(T, S, configuration.grid.polar_cap_latitude)
     set!(simulation.model; T, S)
 
     return simulation, salinity_flux
