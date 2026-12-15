@@ -25,9 +25,9 @@ The environment takes Oceananigans, SeawaterPolynomials and NumericalEarth from 
 `Project.toml`.
 
 ```
-julia --project -e 'using Pkg; Pkg.instantiate()'
+mkdir -p logs && sbatch instantiate.sh                             # instantiate and precompile on a GPU node
 julia --project single_precision_member.jl Float32 treated 0 1     # one member for one year
-mkdir -p logs && sbatch submit_members.sh                          # all nine for 50 years, on Bouchet
+sbatch submit_members.sh                                           # all nine for 50 years, on Bouchet
 julia --project compare_members.jl <output directory>
 ```
 
