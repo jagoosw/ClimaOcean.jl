@@ -29,10 +29,11 @@ end
 """
     omip_grid(configuration, arch)
 
-The NEMO eORCA mesh of `configuration`, keeping only the largest connected ocean basin.
+The NEMO eORCA mesh of `configuration` in the float type `Oceananigans.defaults.FloatType`, keeping only the
+largest connected ocean basin.
 """
 omip_grid(configuration, arch) =
-    ORCAGrid(arch; dataset = configuration.grid.dataset, Nz = configuration.grid.Nz,
+    ORCAGrid(arch, Oceananigans.defaults.FloatType; dataset = configuration.grid.dataset, Nz = configuration.grid.Nz,
              z = configuration.grid.vertical_coordinate, halo = (8, 8, 8), major_basins = 1,
              minimum_depth = configuration.grid.minimum_depth)
 

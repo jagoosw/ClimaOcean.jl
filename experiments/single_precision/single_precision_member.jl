@@ -53,6 +53,12 @@ simulation = omip_simulation(configuration; arch, output_directory, forcing_dire
 
 ocean = simulation.model.ocean.model
 
+# Refuse to run a member whose ocean is not in the float type it is named after
+for (name, field) in pairs(merge(ocean.velocities, ocean.tracers, (; η = ocean.free_surface.displacement)))
+    eltype(field) == FT || error("the ocean field $name is $(eltype(field)), not $FT")
+end
+eltype(ocean.grid) == FT || error("the ocean grid is $(eltype(ocean.grid)), not $FT")
+
 # The perturbation decays with depth over 1000 m, as in the twin experiment of Oceananigans' validation
 const perturbation_amplitude = parse(Float64, get(ENV, "SINGLE_PRECISION_PERTURBATION", "1e-3")) # K
 

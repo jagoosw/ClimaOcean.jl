@@ -58,10 +58,13 @@ function continue_record!(record::ConservationRecord, time)
     saved = load(record.path)
     kept = findall(≤(time), saved["time"])
     for name in keys(record.series)
-        record.series[name] = Any[saved[name][n] for n in kept]
+        record.series[name] = Any[saved_record(saved[name], n) for n in kept]
     end
     return record
 end
+
+saved_record(values::Vector, n) = values[n]
+saved_record(values::Matrix, n) = values[:, n]
 
 level_sum(a) = vec(sum(a; dims = (1, 2)))
 
