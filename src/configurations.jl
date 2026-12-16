@@ -20,7 +20,8 @@ struct OMIPConfiguration{G, O, S, I, F, T}
     time_step :: T
 end
 
-const vertically_implicit_advection = AdaptiveVerticallyImplicitDiscretization(cfl = 1)
+# Built when a configuration is, in the float type that is the default then
+vertically_implicit_advection() = AdaptiveVerticallyImplicitDiscretization(cfl = 1)
 
 """
     OMIPConfiguration(; kwargs...)
@@ -127,8 +128,8 @@ function OMIPConfiguration(; name = "omip",
                              background_viscosity = 3e-5,
                              eddy_closure = nothing,
                              biharmonic_timescale = nothing,
-                             momentum_advection = WENOVectorInvariant(time_discretization = vertically_implicit_advection),
-                             tracer_advection = WENO(order = 7, time_discretization = vertically_implicit_advection),
+                             momentum_advection = WENOVectorInvariant(time_discretization = vertically_implicit_advection()),
+                             tracer_advection = WENO(order = 7, time_discretization = vertically_implicit_advection()),
                              barotropic_substeps = 300,
                              timestepper = :SplitRungeKutta3,
                              equation_of_state = nothing,
@@ -151,12 +152,12 @@ function OMIPConfiguration(; name = "omip",
                                                                               solver_stop_criteria = FixedIterations(5)),
                              atmosphere_sea_ice_fluxes = SimilarityTheoryFluxes(stability_functions = atmosphere_sea_ice_stability_functions(),
                                                                                 similarity_form = COARELogarithmicSimilarityProfile(),
-                                                                                subgrid_velocities = ConvectiveGustiness(minimum_gustiness = 0.2),
+                                                                                subgrid_velocities = ConvectiveGustiness{Oceananigans.defaults.FloatType}(minimum_gustiness = 0.2),
                                                                                 momentum_roughness_length = 5e-4,
                                                                                 temperature_roughness_length = 5e-5,
                                                                                 water_vapor_roughness_length = 5e-5),
                              atmosphere_ocean_interface_specific_humidity =
-                                 ImpureSaturationSpecificHumidity(AtmosphericThermodynamics.Liquid(), 0.98;
+                                 ImpureSaturationSpecificHumidity(AtmosphericThermodynamics.Liquid(), convert(Oceananigans.defaults.FloatType, 0.98);
                                                                   saturation_enhancement = GillSaturationEnhancement()),
                              atmosphere_sea_ice_interface_specific_humidity =
                                  ImpureSaturationSpecificHumidity(AtmosphericThermodynamics.Ice();
@@ -189,6 +190,13 @@ function OMIPConfiguration(; name = "omip",
     return OMIPConfiguration(name, grid, ocean, sea_ice, interfaces, forcing, time_step)
 end
 
+# The slope limiter and isopycnal tensor of `IsopycnalSkewSymmetricDiffusivity` default to Float64
+function gent_mcwilliams_redi_closure(FT = Oceananigans.defaults.FloatType; κ_skew, κ_symmetric)
+    return IsopycnalSkewSymmetricDiffusivity(; κ_skew, κ_symmetric,
+                                             isopycnal_tensor = SmallSlopeIsopycnalTensor(FT),
+                                             slope_limiter = FluxTapering(convert(FT, 1e-2)))
+end
+
 """
     OneDegree(; kwargs...)
 
@@ -198,9 +206,9 @@ biharmonic viscosity damping the grid scale in 50 days, river discharge spread o
 """
 OneDegree(; kwargs...) = OMIPConfiguration(; merge((; name = "one_degree",
                                                       dataset = ORCAOne(),
-                                                      eddy_closure = IsopycnalSkewSymmetricDiffusivity(κ_skew = 500, κ_symmetric = 800),
+                                                      eddy_closure = gent_mcwilliams_redi_closure(κ_skew = 500, κ_symmetric = 800),
                                                       biharmonic_timescale = 50days,
-                                                      momentum_advection = WENOVectorInvariant(order = 5, time_discretization = vertically_implicit_advection),
+                                                      momentum_advection = WENOVectorInvariant(order = 5, time_discretization = vertically_implicit_advection()),
                                                       river_spread_radius = nothing,
                                                       maximum_river_spread_cells = 8,
                                                       time_step = TimeStepSchedule(90minutes)), kwargs)...)

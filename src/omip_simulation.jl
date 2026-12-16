@@ -155,6 +155,7 @@ function omip_simulation(configuration = OneDegree();
                     time_indices_in_memory = backend_size, prefetch)
 
     grid = omip_grid(configuration, arch)
+    FT = eltype(grid)
 
     land = JRA55PrescribedLand(grid; forcing_kw...,
                                maximum_search_radius = maximum_river_search_radius(grid),
@@ -168,11 +169,11 @@ function omip_simulation(configuration = OneDegree();
 
     sea_ice_albedo = SeaIceAlbedo(sea_ice.model.ice_thickness,
                                   sea_ice.model.snow_thickness,
-                                  sea_ice.model.snow_thermodynamics.top_surface_temperature)
+                                  sea_ice.model.snow_thermodynamics.top_surface_temperature; FT)
 
     radiation = JRA55PrescribedRadiation(arch; forcing_kw...,
-                                         ocean_surface = SurfaceRadiationProperties(interfaces.ocean_albedo, 1),
-                                         sea_ice_surface = SurfaceRadiationProperties(sea_ice_albedo, 1))
+                                         ocean_surface = SurfaceRadiationProperties(convert(FT, interfaces.ocean_albedo), one(FT)),
+                                         sea_ice_surface = SurfaceRadiationProperties(sea_ice_albedo, one(FT)))
 
     sea_ice_ocean_heat_flux = ThreeEquationHeatFlux(sea_ice;
                                                     heat_transfer_coefficient = interfaces.sea_ice_ocean_heat_transfer_coefficient,
