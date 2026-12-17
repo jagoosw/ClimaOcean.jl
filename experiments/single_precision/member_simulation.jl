@@ -20,7 +20,8 @@ member_name(FT, treatment, member) = string(lowercase(string(FT)), "_", treatmen
 
 """
     member_simulation(FT, treatment, member; years, output_directory, name = member_name(FT, treatment, member),
-                      prefetch = false, async_output = false, conservation_record = true, diagnostics = true)
+                      prefetch = false, async_output = false, conservation_record = true, diagnostics = true,
+                      configuration_options = NamedTuple())
 
 The one-degree OMIP simulation under repeat-year forcing in the float type `FT`, with (`treatment = "treated"`) or
 without (`"standard"`) the re-centered TEOS-10 equation of state and compensated tracer sums. Member 0 is
@@ -28,9 +29,11 @@ unperturbed; member n > 0 adds temperature noise drawn with seed n.
 
 `prefetch` loads the next forcing records on a background task, `async_output` compresses and writes the output
 on one, and `conservation_record` adds the `ConservationRecord` every five days: none changes the solution.
+`configuration_options` are further keyword arguments of `OneDegree`.
 """
 function member_simulation(FT, treatment, member; years, output_directory, name = member_name(FT, treatment, member),
-                           prefetch = false, async_output = false, conservation_record = true, diagnostics = true)
+                           prefetch = false, async_output = false, conservation_record = true, diagnostics = true,
+                           configuration_options = NamedTuple())
 
     treatment in ("standard", "treated") || throw(ArgumentError("the treatment is standard or treated, not $treatment"))
 
@@ -43,7 +46,7 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
         (timestepper = SplitRungeKuttaTimeStepper(rounding = Compensated()),
          equation_of_state = RecenteredTEOS10EquationOfState) : NamedTuple()
 
-    configuration = OneDegree(; name, forcing_dataset = RepeatYearJRA55(), options...)
+    configuration = OneDegree(; name, forcing_dataset = RepeatYearJRA55(), options..., configuration_options...)
 
     arch = get(ENV, "SINGLE_PRECISION_ARCHITECTURE", "GPU") == "CPU" ? CPU() : GPU()
 

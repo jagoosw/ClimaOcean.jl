@@ -70,6 +70,7 @@ function omip_ocean(grid, configuration; river_routing = nothing)
     simulation = ocean_simulation(grid;
                                   equation_of_state_kw(ocean.equation_of_state, grid, T, S, ocean.reference_density)...,
                                   timestepper = ocean.timestepper,
+                                  materialize_buoyancy_gradients = ocean.materialize_buoyancy_gradients,
                                   momentum_advection = ocean.momentum_advection,
                                   tracer_advection = (T = ocean.tracer_advection, S = ocean.tracer_advection),
                                   free_surface = SplitExplicitFreeSurface(grid; substeps = ocean.barotropic_substeps),
@@ -86,6 +87,27 @@ function omip_ocean(grid, configuration; river_routing = nothing)
     return simulation, salinity_flux
 end
 
+sea_ice_grid(grid, ::Nothing) = grid
+
+# The ocean grid with the columns between two latitudes turned to land, which the active cells map then skips
+function sea_ice_grid(grid, latitudes)
+    south, north = latitudes
+    underlying_grid = grid.underlying_grid
+
+    latitude = Field{Center, Center, Nothing}(underlying_grid)
+    set!(latitude, (λ, φ) -> φ)
+
+    bottom_height = Field{Center, Center, Nothing}(underlying_grid)
+    parent(bottom_height) .= parent(grid.immersed_boundary.bottom_height)
+
+    φ = interior(latitude)
+    land_height = convert(eltype(grid), 100)
+    interior(bottom_height) .= ifelse.((φ .> south) .& (φ .< north), land_height, interior(bottom_height))
+    fill_halo_regions!(bottom_height)
+
+    return ImmersedBoundaryGrid(underlying_grid, GridFittedBottom(bottom_height); active_cells_map = true)
+end
+
 """
     omip_sea_ice(grid, ocean, configuration)
 
@@ -93,6 +115,7 @@ The sea ice simulation of `configuration` on `grid`, coupled to `ocean` and star
 """
 function omip_sea_ice(grid, ocean, configuration)
     sea_ice = configuration.sea_ice
+    grid = sea_ice_grid(grid, sea_ice.immersed_latitudes)
     dynamics = sea_ice_dynamics(grid, ocean; sea_ice_ocean_drag_reference_depth = sea_ice.ocean_drag_reference_depth)
     itd_shape = UniformThicknessDistribution(categories = sea_ice.thickness_categories)
 

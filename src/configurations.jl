@@ -58,6 +58,8 @@ Ocean
 - `equation_of_state`: `nothing` for the TEOS-10 equation of state, or a function called as
   `equation_of_state(grid, T, S; reference_density)` with the initial temperature and salinity, such as
   `RecenteredTEOS10EquationOfState`. Default: `nothing`.
+- `materialize_buoyancy_gradients`: whether the buoyancy gradients are computed once per stage and stored.
+  Default: `false`.
 - `reference_density`: [kg m⁻³]. Default: 1026.
 - `chlorophyll_dataset`: the chlorophyll climatology attenuating the penetrating shortwave. Default: `SeaWiFSMonthly()`.
 - `initial_condition_dataset`: the temperature and salinity climatology the ocean starts from. Default: `WOAAnnual()`.
@@ -78,6 +80,8 @@ Sea ice
 - `sea_ice_conductivity`: [W m⁻¹ K⁻¹]. Default: 2.
 - `sea_ice_thickness_categories`: number of uniform thickness categories through which snow and ice conduct heat.
   Default: 4.
+- `sea_ice_immersed_latitudes`: `nothing`, or the `(south, north)` latitudes between which the sea ice grid is
+  land, so that the sea ice is computed only poleward of them. Default: `nothing`.
 - `sea_ice_initial_condition`: the sea ice thickness and concentration the sea ice starts from. Default: the ECCO
   state estimate of January 1993.
 
@@ -132,6 +136,7 @@ function OMIPConfiguration(; name = "omip",
                              tracer_advection = WENO(order = 7, time_discretization = vertically_implicit_advection()),
                              barotropic_substeps = 300,
                              timestepper = :SplitRungeKutta3,
+                             materialize_buoyancy_gradients = false,
                              equation_of_state = nothing,
                              reference_density = 1026,
                              chlorophyll_dataset = SeaWiFSMonthly(),
@@ -145,6 +150,7 @@ function OMIPConfiguration(; name = "omip",
                              sea_ice_ocean_drag_reference_depth = 6,
                              sea_ice_conductivity = 2,
                              sea_ice_thickness_categories = 4,
+                             sea_ice_immersed_latitudes = nothing,
                              sea_ice_initial_condition = MetadataSet((:sea_ice_thickness, :sea_ice_concentration);
                                                                      dataset = ECCO4Monthly(),
                                                                      date = DateTime(1993, 1, 1)),
@@ -173,13 +179,14 @@ function OMIPConfiguration(; name = "omip",
 
     ocean = (; vertical_mixing, background_diffusivity, background_viscosity, eddy_closure, biharmonic_timescale,
                momentum_advection, tracer_advection, barotropic_substeps, timestepper, equation_of_state,
+               materialize_buoyancy_gradients,
                reference_density, chlorophyll_dataset,
                initial_condition_dataset, salinity_restoring_dataset, salinity_restoring_piston_velocity,
                total_water_normalization, river_mouth_diffusivity, river_mouth_mixing_depth)
 
     sea_ice = (; advection = sea_ice_advection, ocean_drag_reference_depth = sea_ice_ocean_drag_reference_depth,
                  conductivity = sea_ice_conductivity, thickness_categories = sea_ice_thickness_categories,
-                 initial_condition = sea_ice_initial_condition)
+                 immersed_latitudes = sea_ice_immersed_latitudes, initial_condition = sea_ice_initial_condition)
 
     interfaces = (; atmosphere_ocean_fluxes, atmosphere_sea_ice_fluxes, atmosphere_ocean_interface_specific_humidity,
                     atmosphere_sea_ice_interface_specific_humidity, sea_ice_ocean_heat_transfer_coefficient,

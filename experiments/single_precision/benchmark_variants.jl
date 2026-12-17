@@ -23,6 +23,16 @@ variants = (baseline         = (prefetch = false, async_output = false, conserva
             no_record        = (prefetch = true,  async_output = true,  conservation_record = false, diagnostics = true),
             no_output        = (prefetch = true,  async_output = false, conservation_record = false, diagnostics = false))
 
+# Changes of the model itself, all without output: the buoyancy gradients stored, and the sea ice computed only
+# poleward of 50ᵒS and 35ᵒN, as in the OAEMIP runs
+stepping = (prefetch = true, async_output = false, conservation_record = false, diagnostics = false)
+
+variants = merge(variants,
+                 (stored_gradients = merge(stepping, (; configuration_options = (; materialize_buoyancy_gradients = true))),
+                  banded_sea_ice   = merge(stepping, (; configuration_options = (; sea_ice_immersed_latitudes = (-50, 35)))),
+                  stored_banded    = merge(stepping, (; configuration_options = (; materialize_buoyancy_gradients = true,
+                                                                                    sea_ice_immersed_latitudes = (-50, 35))))))
+
 selected = length(ARGS) > 3 ? Symbol.(split(ARGS[4], ",")) : collect(keys(variants))
 
 mutable struct StepTimes
@@ -61,7 +71,11 @@ results = Dict{Symbol, Vector{Float64}}()
 
 for variant in selected
     @info "######## benchmark variant $variant" variants[variant]
-    results[variant] = run_variant(variant, variants[variant])
+    try
+        results[variant] = run_variant(variant, variants[variant])
+    catch exception
+        @error "benchmark variant $variant failed" exception = (exception, catch_backtrace())
+    end
     GC.gc(true)
     CUDA.functional() && CUDA.reclaim()
 end
@@ -69,7 +83,7 @@ end
 println("\n######## benchmark summary: ", FT, " ", treatment, ", ", Threads.nthreads(), " threads, steps after the first ", warmup_steps)
 @printf("%-16s %6s %9s %9s %9s %9s %9s %10s %8s\n", "variant", "steps", "mean ms", "median ms", "p90 ms", "p99 ms", "max ms", "stall ms", "stall %")
 
-for variant in selected
+for variant in filter(variant -> haskey(results, variant), selected)
     seconds = results[variant]
     stall = mean(seconds) - median(seconds)
     @printf("%-16s %6d %9.1f %9.1f %9.1f %9.1f %9.1f %10.1f %8.1f\n", variant, length(seconds), 1e3 * mean(seconds),
