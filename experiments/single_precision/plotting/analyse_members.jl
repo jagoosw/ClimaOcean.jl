@@ -172,7 +172,8 @@ function surface_metrics(name)
                                                "northern_sea_ice_volume", "southern_sea_ice_volume",
                                                "northern_sea_ice_area", "southern_sea_ice_area",
                                                "surface_temperature_flux", "atmosphere_ocean_temperature_flux",
-                                               "sea_ice_ocean_temperature_flux", "frazil_temperature_flux"))
+                                               "sea_ice_ocean_temperature_flux", "frazil_temperature_flux",
+                                               "mixed_layer_depth"))
     wet_area = area .* wet
     north = φᶜᶜ .> 0
 
@@ -192,6 +193,9 @@ function surface_metrics(name)
                     push!(series["sea_surface_temperature"], sum(Float64.(tos) .* wet_area) / sum(wet_area))
                     push!(series["sea_surface_salinity"], sum(Float64.(sos) .* wet_area) / sum(wet_area))
                     push!(series["surface_temperature_flux"], sum(Float64.(temperature_flux) .* wet_area)) # K m³ s⁻¹
+
+                    mixed_layer = interior_slice(file["timeseries/mlotst/$iteration"], 1:Nx, 1:Ny)
+                    push!(series["mixed_layer_depth"], sum(Float64.(mixed_layer) .* wet_area) / sum(wet_area)) # m
 
                     # The parts of that flux: through the open ocean surface, under the sea ice, and from frazil
                     for (key, variable) in ("atmosphere_ocean_temperature_flux" => "JTao", "sea_ice_ocean_temperature_flux" => "JTio",

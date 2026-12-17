@@ -22,6 +22,9 @@
 #   YEARS=1 sbatch --array=0,5 --time=6:00:00 submit_members.sh   # a one-year Float64 and treated Float32 pair
 #   sbatch --array=9 --mem-per-cpu=20G submit_members.sh           # the treated Float64 member, outside the default array
 #
+# MEMBER_ENVIRONMENT=residual_fix runs a member in the environment of that directory, which follows the tip of the
+# Oceananigans branch, where the one of this directory stays at the commit the 50-year members ran with.
+#
 # The treated Float64 member has the re-centered equation of state and the compensated sums in double precision,
 # which separates what the treatment changes from what single precision does. The memory of a member grows to
 # about 134G over 50 years, past the 128G asked for here, hence the larger request.
@@ -45,4 +48,4 @@ module load Julia
 echo "[$IDX] ${members[$IDX]} for ${YEARS:-50} years on $(hostname), output in $SINGLE_PRECISION_OUTPUT"
 nvidia-smi --query-gpu=name,driver_version --format=csv
 
-julia --project --threads=4 --gcthreads=4,1 single_precision_member.jl ${members[$IDX]} ${YEARS:-50}
+julia --project=${MEMBER_ENVIRONMENT:-.} --threads=4 --gcthreads=4,1 single_precision_member.jl ${members[$IDX]} ${YEARS:-50}

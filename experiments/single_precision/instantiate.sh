@@ -26,6 +26,12 @@ module load Julia
 nvidia-smi --query-gpu=name,driver_version --format=csv
 export JULIA_NUM_PRECOMPILE_TASKS=8
 
-julia --project -e 'using Pkg; Pkg.instantiate(); Pkg.precompile(); Pkg.status()'
-julia --project -e 'using CUDA; CUDA.precompile_runtime(); CUDA.versioninfo()'
-julia --project -e 'using ClimaOcean, SeawaterPolynomials; println("loaded")'
+# MEMBER_ENVIRONMENT names another environment directory, such as residual_fix; UPDATE=true moves it to the tips of
+# the branches it follows
+environment=${MEMBER_ENVIRONMENT:-.}
+
+[ "${UPDATE:-false}" = true ] && julia --project=$environment -e 'using Pkg; Pkg.update()'
+
+julia --project=$environment -e 'using Pkg; Pkg.instantiate(); Pkg.precompile(); Pkg.status()'
+julia --project=$environment -e 'using CUDA; CUDA.precompile_runtime(); CUDA.versioninfo()'
+julia --project=$environment -e 'using ClimaOcean, SeawaterPolynomials; println("loaded")'
