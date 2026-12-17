@@ -293,7 +293,8 @@ end
 statistics = Dict(name => window_statistics(name) for name in members)
 complete = filter(name -> haskey(statistics[name], "volume"), members)
 ensemble = filter(startswith("float64_standard"), complete)
-tests = filter(startswith("float32"), complete)
+tests = filter(!startswith("float64_standard"), complete)   # the Float32 members, and any treated Float64 member
+controls = filter(startswith("float64_treated"), complete) # the treatment without the change of precision
 
 left_out = setdiff(members, complete)
 isempty(left_out) || @warn "These members do not cover years $first_year to $last_year and are left out" left_out
@@ -304,7 +305,7 @@ n = length(ensemble)
 student_t = Dict(2 => 12.71, 3 => 4.303, 4 => 3.182, 5 => 2.776, 6 => 2.571)
 bound = haskey(student_t, n) ? student_t[n] * sqrt(1 + 1 / n) : NaN
 
-println("\n######## Years $first_year to $last_year: $n Float64 members, $(length(tests)) Float32 members")
+println("\n######## Years $first_year to $last_year: $n standard Float64 members, $(length(tests)) other members")
 println("######## A Float64 member departs by less than $(round(bound, digits = 2)) ensemble standard deviations 95% of the time\n")
 println(rpad("metric", 46), rpad("ensemble mean", 16), rpad("ensemble std", 14), join(rpad.(tests, 22)))
 
@@ -323,6 +324,59 @@ open(joinpath(analysis_directory, "comparison.csv"), "w") do io
         println(io, join([statistic; string.([μ; s; [statistics[name][statistic] for name in complete]; ratios])], ","))
         println(rpad(statistic, 46), rpad(@sprintf("%.6g", μ), 16), rpad(@sprintf("%.3g", s), 14),
                 join(rpad.([@sprintf("%+.2f std%s", ratio, abs(ratio) > bound ? " *" : "") for ratio in ratios], 22)))
+    end
+end
+
+#####
+##### The same departures in physical terms
+#####
+
+# The spread of an ensemble that differs only by a small perturbation of its initial state measures that
+# perturbation, not the variability of the model. So the departures are also set against the year-to-year
+# variability of each metric about its trend, its drift over the window, and, for the transports, the
+# uncertainty of the observed annual mean: 0.9 Sv for the overturning at 26.5ᵒN from the RAPID array
+# (McCarthy et al., 2015) and 10.7 Sv for Drake Passage (Donohue et al., 2016).
+observed_uncertainty = Dict("atlantic_overturning_26N" => 0.9, "drake_passage_transport" => 10.7)
+
+function detrended_standard_deviation(values)
+    t = collect(1:length(values)) .- (length(values) + 1) / 2
+    slope = sum(t .* (values .- mean(values))) / sum(t .^ 2)
+    return std(values .- mean(values) .- slope .* t)
+end
+
+window_values(name, metric) = metrics[name][metric][window]
+
+println("\n######## Departures from the standard Float64 mean, and as a ratio to the year-to-year variability")
+isempty(controls) || println("######## In brackets: the departure of a treated Float32 member from the treated Float64 mean, the change of precision alone")
+println()
+println(rpad("metric", 30), rpad("Float64 mean", 14), rpad("year-to-year", 14), rpad("drift", 12), rpad("observed", 10), join(rpad.(tests, 34)))
+
+open(joinpath(analysis_directory, "physical_comparison.csv"), "w") do io
+    println(io, join(["metric", "ensemble_mean", "year_to_year_standard_deviation", "drift_over_window", "observed_uncertainty",
+                      (name * suffix for name in tests for suffix in ("_departure", "_percent", "_ratio_to_year_to_year", "_departure_from_treated_float64"))...], ","))
+
+    for metric in metric_names
+        all(name -> covers(name, metric), complete) || continue
+
+        μ = mean(mean(window_values(name, metric)) for name in ensemble)
+        variability = mean(detrended_standard_deviation(window_values(name, metric)) for name in ensemble)
+        drift = mean(trend_per_century(window_values(name, metric)) for name in ensemble) * length(window) / 100
+        observed = get(observed_uncertainty, metric, NaN)
+        control = isempty(controls) ? NaN : mean(mean(window_values(name, metric)) for name in controls)
+
+        row = Any[metric, μ, variability, drift, observed]
+        cells = String[]
+
+        for name in tests
+            departure = mean(window_values(name, metric)) - μ
+            from_control = startswith(name, "float32_treated") ? mean(window_values(name, metric)) - control : NaN
+            append!(row, [departure, 100 * departure / abs(μ), departure / variability, from_control])
+            push!(cells, @sprintf("%+.3g (%+.2g)", departure, departure / variability) * (isnan(from_control) ? "" : @sprintf(" [%+.3g]", from_control)))
+        end
+
+        println(io, join(string.(row), ","))
+        println(rpad(metric, 30), rpad(@sprintf("%.6g", μ), 14), rpad(@sprintf("%.3g", variability), 14), rpad(@sprintf("%+.3g", drift), 12),
+                rpad(isnan(observed) ? "" : @sprintf("%.3g", observed), 10), join(rpad.(cells, 34)))
     end
 end
 

@@ -13,16 +13,23 @@
 #SBATCH --mail-type=END,FAIL
 #SBATCH --array=0-8
 
-# The nine members of the experiment: five Float64, three treated Float32, one standard Float32. Submit from
+# The nine members of the experiment: five Float64, three treated Float32, one standard Float32, and a tenth for
+# reference: one treated Float64. Submit from
 # this directory, after `bash link_data.sh` and `sbatch instantiate.sh`. Each task carries on from the latest
 # checkpoint of its member, so submit again after a time limit:
 #
 #   sbatch submit_members.sh                             # 50 years
 #   YEARS=1 sbatch --array=0,5 --time=6:00:00 submit_members.sh   # a one-year Float64 and treated Float32 pair
+#   sbatch --array=9 --mem-per-cpu=20G submit_members.sh           # the treated Float64 member, outside the default array
+#
+# The treated Float64 member has the re-centered equation of state and the compensated sums in double precision,
+# which separates what the treatment changes from what single precision does. The memory of a member grows to
+# about 134G over 50 years, past the 128G asked for here, hence the larger request.
 
 members=("Float64 standard 0" "Float64 standard 1" "Float64 standard 2" "Float64 standard 3" "Float64 standard 4"
          "Float32 treated 0" "Float32 treated 1" "Float32 treated 2"
-         "Float32 standard 0")
+         "Float32 standard 0"
+         "Float64 treated 0")
 
 IDX=${SLURM_ARRAY_TASK_ID:-0}
 
