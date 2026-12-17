@@ -1,6 +1,8 @@
 # # Float32 members against the Float64 ensemble
 #
-#     julia --project --threads=8 analyse_members.jl [first year] [last year] [stride]
+#     julia --project=plotting --threads=8 plotting/analyse_members.jl [first year] [last year] [stride]
+#
+# Run in the environment of this directory, which is apart from the one the members run in.
 #
 # Annual means of every metric below for every member found in the output directory, then, over the years
 # `first year` to `last year` (default 28 to 47), the departure of each Float32 member from the mean of the
@@ -9,11 +11,13 @@
 # three-dimensional output for the transports, which are the slow part; `stride = 0` skips them.
 #
 # Written to `<output directory>/analysis`: `annual_<metric>.csv` (one row per year, one column per member) and
-# `comparison.csv`. Plot them with `plotting/plot_members.jl`, in the environment of that directory.
+# `comparison.csv`. Plot them with `plot_members.jl`.
 
-using ClimaOcean
 using Oceananigans
 using Oceananigans.Units
+using Oceananigans.Grids: inactive_node, rnode, λnode, φnode
+using Oceananigans.Operators: Azᶜᶜᶜ
+using Oceananigans.OutputReaders: OnDisk
 using DelimitedFiles: writedlm
 using JLD2
 using Printf
@@ -36,19 +40,31 @@ members = filter(name -> isfile(joinpath(directory, name, name * "_conservation.
 ##### Geometry of the one-degree grid
 #####
 
-grid = ClimaOcean.omip_grid(OneDegree(), CPU())
+# The grid is the one saved with the output
+function saved_grid()
+    for name in members
+        try
+            return FieldTimeSeries(joinpath(directory, name, name * "_fields"), "vvol"; backend = OnDisk()).grid
+        catch exception
+            @warn "Could not read the grid from $name" exception
+        end
+    end
+    error("no member has a readable grid")
+end
+
+grid = saved_grid()
 Nx, Ny, Nz = size(grid)
-underlying_grid = grid.underlying_grid
+c, f = Center(), Face()
 
 longitude(λ) = mod(λ + 180, 360) - 180
 
-λᶜᶜ = longitude.(Array(underlying_grid.λᶜᶜᵃ[1:Nx, 1:Ny]))
-φᶜᶜ = Array(underlying_grid.φᶜᶜᵃ[1:Nx, 1:Ny])
-φᶜᶠ = Array(underlying_grid.φᶜᶠᵃ[1:Nx, 1:Ny])
-λᶠᶜ = longitude.(Array(underlying_grid.λᶠᶜᵃ[1:Nx, 1:Ny]))
-area = Array(underlying_grid.Azᶜᶜᵃ[1:Nx, 1:Ny])
-wet = Array(interior(grid.immersed_boundary.bottom_height))[:, :, 1] .< 0
-z = Array(znodes(grid, Center())) # of the levels at rest, from the bottom level up
+λᶜᶜ = [longitude(λnode(i, j, Nz, grid, c, c, c)) for i in 1:Nx, j in 1:Ny]
+φᶜᶜ = [φnode(i, j, Nz, grid, c, c, c) for i in 1:Nx, j in 1:Ny]
+φᶜᶠ = [φnode(i, j, Nz, grid, c, f, c) for i in 1:Nx, j in 1:Ny]
+λᶠᶜ = [longitude(λnode(i, j, Nz, grid, f, c, c)) for i in 1:Nx, j in 1:Ny]
+area = [Azᶜᶜᶜ(i, j, Nz, grid) for i in 1:Nx, j in 1:Ny]
+wet = [!inactive_node(i, j, Nz, grid, c, c, c) for i in 1:Nx, j in 1:Ny]
+z = [rnode(1, 1, k, grid, c, c, c) for k in 1:Nz] # of the levels at rest, from the bottom level up
 
 # The row of v points across the Atlantic closest to 26.5ᵒN, between Florida and Africa
 atlantic(i, j) = -80.5 ≤ λᶜᶜ[i, j] ≤ -10

@@ -2,7 +2,7 @@
 #
 #     julia --project=plotting plotting/plot_members.jl
 #
-# This environment holds only the plotting packages, apart from the one the members run in.
+# Run in the environment of this directory, which is apart from the one the members run in.
 #
 # One panel per `annual_<metric>.csv` that `analyse_members.jl` wrote: the Float64 members in grey, the treated
 # Float32 members in blue and the standard Float32 member in red. Saved as `members.png` beside them.

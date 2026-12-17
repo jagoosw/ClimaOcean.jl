@@ -42,11 +42,11 @@ salinity, and sea ice and snow volume every 5 days, summed in `Float64` on the C
 integrals of `add_omip_diagnostics!` are summed on the device in the model's float type, which in `Float32` is too
 coarse for this comparison.
 
-`analyse_members.jl` takes annual means of the conserved totals, the temperature and salinity of three depth
+`plotting/analyse_members.jl` takes annual means of the conserved totals, the temperature and salinity of three depth
 bands, the sea surface, the sea ice of each hemisphere, the Atlantic overturning at 26.5ᵒN and the Drake Passage
 transport, and reports, over a window of years, the departure of every `Float32` member from the `Float64`
 ensemble mean as a ratio to the ensemble standard deviation. `plotting/plot_members.jl` draws the annual series;
-`plotting` is an environment of its own that holds only the plotting packages.
+`plotting` is an environment of its own, apart from the one the members run in, and both scripts run in it.
 
 ## What the configuration needed
 
