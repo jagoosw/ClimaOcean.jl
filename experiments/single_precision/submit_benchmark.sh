@@ -17,6 +17,10 @@
 #
 #   sbatch submit_benchmark.sh
 #   DAYS=30 VARIANTS=baseline,no_output sbatch submit_benchmark.sh
+#   ENVIRONMENT=performance VARIANTS=no_output,graphs,stored_banded,graphs_stored_banded sbatch submit_benchmark.sh
+#
+# The environment in ./performance has the Oceananigans and ClimaSeaIce branches with the optimizations of the
+# OAEMIP runs; instantiate it on a GPU node first.
 
 members=("Float64 standard" "Float32 treated")
 
@@ -33,4 +37,4 @@ module load Julia
 echo "[$IDX] ${members[$IDX]} benchmark on $(hostname), output in $SINGLE_PRECISION_OUTPUT"
 nvidia-smi --query-gpu=name,driver_version --format=csv
 
-julia --project --threads=4 --gcthreads=4,1 benchmark_variants.jl ${members[$IDX]} ${DAYS:-90} $VARIANTS
+julia --project=${ENVIRONMENT:-.} --threads=4 --gcthreads=4,1 benchmark_variants.jl ${members[$IDX]} ${DAYS:-90} $VARIANTS

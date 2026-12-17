@@ -33,6 +33,12 @@ variants = merge(variants,
                   stored_banded    = merge(stepping, (; configuration_options = (; materialize_buoyancy_gradients = true,
                                                                                     sea_ice_immersed_latitudes = (-50, 35))))))
 
+# With the environment in ./performance, whose Oceananigans can replay the barotropic substeps from a CUDA graph:
+# `capture_launches` turns that on, alone and with the two options above
+variants = merge(variants,
+                 (graphs        = merge(stepping, (; capture_launches = true)),
+                  graphs_stored_banded = merge(variants.stored_banded, (; capture_launches = true))))
+
 selected = length(ARGS) > 3 ? Symbol.(split(ARGS[4], ",")) : collect(keys(variants))
 
 mutable struct StepTimes
@@ -50,7 +56,14 @@ end
 
 const warmup_steps = 250 # past compilation, the first forcing reloads and the first write of every output
 
+function capture_launches!(capture)
+    isdefined(Oceananigans.Utils, :capture_launches) && (Oceananigans.Utils.capture_launches[] = capture)
+    return nothing
+end
+
 function run_variant(variant, options)
+    capture_launches!(get(options, :capture_launches, false))
+    options = Base.structdiff(options, NamedTuple{(:capture_launches,)})
     name = string(member_name(FT, treatment, 0), "_", variant)
     output_directory = joinpath(get(ENV, "SINGLE_PRECISION_OUTPUT", "output"), name)
     simulation = member_simulation(FT, treatment, 0; years = days_run / 365, output_directory, name, options...)
