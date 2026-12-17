@@ -29,7 +29,7 @@ bash link_data.sh                                                  # link the in
 mkdir -p logs && sbatch instantiate.sh                             # instantiate and precompile on a GPU node
 YEARS=1 sbatch --array=0,5 --time=6:00:00 submit_members.sh        # a one-year Float64 and treated Float32 pair
 sbatch submit_members.sh                                           # all nine members for 50 years
-julia --project compare_members.jl <output directory>
+sbatch submit_analysis.sh                                          # the comparison below, then its plot
 ```
 
 `link_data.sh` links the repeat-year JRA55-do forcing, the eORCA1 mesh, the World Ocean Atlas, SeaWiFS and ECCO
@@ -42,8 +42,11 @@ salinity, and sea ice and snow volume every 5 days, summed in `Float64` on the C
 integrals of `add_omip_diagnostics!` are summed on the device in the model's float type, which in `Float32` is too
 coarse for this comparison.
 
-`compare_members.jl` reports, for each diagnostic averaged over a window of years, the departure of every
-`Float32` member from the `Float64` ensemble mean as a ratio to the ensemble standard deviation.
+`analyse_members.jl` takes annual means of the conserved totals, the temperature and salinity of three depth
+bands, the sea surface, the sea ice of each hemisphere, the Atlantic overturning at 26.5ᵒN and the Drake Passage
+transport, and reports, over a window of years, the departure of every `Float32` member from the `Float64`
+ensemble mean as a ratio to the ensemble standard deviation. `plotting/plot_members.jl` draws the annual series;
+`plotting` is an environment of its own that holds only the plotting packages.
 
 ## What the configuration needed
 
