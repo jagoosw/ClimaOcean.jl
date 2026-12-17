@@ -11,7 +11,7 @@
 # three-dimensional output for the transports, which are the slow part; `stride = 0` skips them.
 #
 # Written to `<output directory>/analysis`: `annual_<metric>.csv` (one row per year, one column per member) and
-# `comparison.csv`. Plot them with `plot_members.jl`.
+# `comparison.csv` and `physical_comparison.csv`. Plot the errors with `plot_members.jl`.
 
 using Oceananigans
 using Oceananigans.Units
@@ -149,6 +149,10 @@ function conservation_metrics(name)
     metrics["mean_temperature"] = annual_means(times, vec(sum(T .* volume; dims = 1) ./ sum(volume; dims = 1)))
     metrics["mean_salinity"] = annual_means(times, vec(sum(S .* volume; dims = 1) ./ sum(volume; dims = 1)))
 
+    # The change of the annual-mean heat content from the year before [K m³ s⁻¹], to set against the surface flux
+    heat_content = metrics["heat_content"]
+    metrics["heat_content_tendency"] = [NaN; diff(heat_content) ./ year]
+
     for (label, levels) in depth_bands
         band_volume = sum(volume[levels, :]; dims = 1)
         metrics["temperature_" * label] = annual_means(times, vec(sum(T[levels, :] .* volume[levels, :]; dims = 1) ./ band_volume))
@@ -166,7 +170,8 @@ function surface_metrics(name)
     times = Float64[]
     series = Dict(key => Float64[] for key in ("sea_surface_temperature", "sea_surface_salinity",
                                                "northern_sea_ice_volume", "southern_sea_ice_volume",
-                                               "northern_sea_ice_area", "southern_sea_ice_area"))
+                                               "northern_sea_ice_area", "southern_sea_ice_area",
+                                               "surface_temperature_flux"))
     wet_area = area .* wet
     north = φᶜᶜ .> 0
 
@@ -178,12 +183,14 @@ function surface_metrics(name)
                     sos = interior_slice(file["timeseries/sos/$iteration"], 1:Nx, 1:Ny)
                     thickness = interior_slice(file["timeseries/sithick/$iteration"], 1:Nx, 1:Ny)
                     concentration = interior_slice(file["timeseries/siconc/$iteration"], 1:Nx, 1:Ny)
+                    temperature_flux = interior_slice(file["timeseries/JTn/$iteration"], 1:Nx, 1:Ny)
                     ice_area = Float64.(concentration) .* wet_area
                     ice_volume = Float64.(thickness) .* ice_area
 
                     push!(times, file["timeseries/t/$iteration"])
                     push!(series["sea_surface_temperature"], sum(Float64.(tos) .* wet_area) / sum(wet_area))
                     push!(series["sea_surface_salinity"], sum(Float64.(sos) .* wet_area) / sum(wet_area))
+                    push!(series["surface_temperature_flux"], sum(Float64.(temperature_flux) .* wet_area)) # K m³ s⁻¹
                     push!(series["northern_sea_ice_volume"], sum(ice_volume[north]) / 1e12)   # 10³ km³
                     push!(series["southern_sea_ice_volume"], sum(ice_volume[.!north]) / 1e12)
                     push!(series["northern_sea_ice_area"], sum(ice_area[north]) / 1e12)       # 10⁶ km²
