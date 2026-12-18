@@ -23,5 +23,5 @@ module load Julia
 
 # Everything here runs in the environment of ./plotting, never in the one the members run in
 julia --project=plotting -e 'using Pkg; Pkg.instantiate()' || exit 1
-julia --project=plotting --threads=9 plotting/analyse_members.jl ${FIRST:-28} ${LAST:-47} ${STRIDE:-4} || exit 1
+julia --project=plotting --threads=9 plotting/analyse_members.jl ${FIRST:-28} ${LAST:-47} ${STRIDE:-4}
 julia --project=plotting plotting/plot_members.jl

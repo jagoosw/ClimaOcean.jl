@@ -293,6 +293,16 @@ end
 ##### The Float32 members against the Float64 ensemble over the window
 #####
 
+# A window past the years the members have, as for members still running, is cut back to the last year they all have
+common_years = minimum(length(metrics[name]["volume"]) for name in members)
+common_years > 0 || error("A member has less than one whole year: the annual series are written, there is no window to compare")
+
+if last_year > common_years
+    @warn "The members all have $common_years years: the window ends there, not at year $last_year"
+    last_year = common_years
+    first_year = min(first_year, last_year)
+end
+
 window = first_year:last_year
 covers(name, metric) = length(metrics[name][metric]) ≥ last_year && !any(isnan, metrics[name][metric][window])
 
