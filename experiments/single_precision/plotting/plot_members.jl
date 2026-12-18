@@ -9,6 +9,9 @@
 # treated Float32 members blue and the standard Float32 member red. Saved beside the tables as
 # `member_errors.png`, and as `member_errors_treated.png` without the standard Float32 member, whose errors hide
 # the others.
+#
+# `SINGLE_PRECISION_HIGHLIGHT=<member>` draws that member in orange over the others and shows only the years it
+# has: for a short test run beside the 50-year members, which otherwise look the same as it.
 
 using CairoMakie
 using DelimitedFiles: readdlm
@@ -18,7 +21,9 @@ files = sort(filter(file -> startswith(file, "annual_") && endswith(file, ".csv"
 
 reference(name) = startswith(name, "float64_standard")
 
-member_color(name) = reference(name) ? (:grey50, 0.8) : startswith(name, "float64_treated") ? :black :
+highlight = get(ENV, "SINGLE_PRECISION_HIGHLIGHT", "")
+
+member_color(name) = name == highlight ? :darkorange : reference(name) ? (:grey50, 0.8) : startswith(name, "float64_treated") ? :black :
                      startswith(name, "float32_treated") ? :dodgerblue : :firebrick
 
 # The mean of the members that have the year
@@ -43,14 +48,23 @@ function plot_errors(filename, shown)
         axis = Axis(figure[cld(n, columns), mod1(n, columns)]; title, xlabel = "year", ylabel = "member − Float64 mean")
         hlines!(axis, 0; color = :black, linewidth = 0.5)
 
-        # the other members are drawn last, over the ensemble
-        for m in sortperm(names; by = !reference)
+        # the highlighted member, if any, sets the years shown
+        h = findfirst(==(highlight), names)
+        last_year = isnothing(h) ? length(years) : something(findlast(!isnan, values[:, h]), length(years))
+        shown_years = 1:last_year
+
+        # the other members are drawn over the ensemble, and the highlighted one over them all
+        for m in sortperm(names; by = name -> (name == highlight, !reference(name)))
             shown(names[m]) || continue
-            lines!(axis, years, values[:, m] .- ensemble_mean; color = member_color(names[m]), linewidth = reference(names[m]) ? 1 : 1.5)
+            scatterlines!(axis, years[shown_years], values[shown_years, m] .- ensemble_mean[shown_years];
+                          color = member_color(names[m]), linewidth = names[m] == highlight ? 2.5 : reference(names[m]) ? 1 : 1.5,
+                          markersize = last_year ≤ 5 ? 8 : 0)
         end
     end
 
-    Label(figure[0, :], "Member less the standard Float64 mean: standard Float64 grey, treated Float64 black, treated Float32 blue, standard Float32 red"; fontsize = 18)
+    heading = "Member less the standard Float64 mean: standard Float64 grey, treated Float64 black, treated Float32 blue, standard Float32 red"
+    isempty(highlight) || (heading *= ", $highlight orange")
+    Label(figure[0, :], heading; fontsize = 18)
 
     save(joinpath(directory, filename), figure)
     println("Saved ", joinpath(directory, filename))
