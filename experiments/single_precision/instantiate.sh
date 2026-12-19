@@ -27,10 +27,12 @@ nvidia-smi --query-gpu=name,driver_version --format=csv
 export JULIA_NUM_PRECOMPILE_TASKS=8
 
 # MEMBER_ENVIRONMENT names another environment directory, such as residual_fix; UPDATE=true moves it to the tips of
-# the branches it follows
+# the branches it follows, and UPDATE_PACKAGE=Oceananigans moves that package alone and keeps the rest of a manifest
+# copied from another environment
 environment=${MEMBER_ENVIRONMENT:-.}
 
 [ "${UPDATE:-false}" = true ] && julia --project=$environment -e 'using Pkg; Pkg.update()'
+[ -n "${UPDATE_PACKAGE:-}" ] && julia --project=$environment -e 'using Pkg; Pkg.update(ENV["UPDATE_PACKAGE"])'
 
 julia --project=$environment -e 'using Pkg; Pkg.instantiate(); Pkg.precompile(); Pkg.status()'
 julia --project=$environment -e 'using CUDA; CUDA.precompile_runtime(); CUDA.versioninfo()'
