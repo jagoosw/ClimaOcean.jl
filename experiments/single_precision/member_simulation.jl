@@ -18,6 +18,14 @@ const perturbation_amplitude = parse(Float64, get(ENV, "SINGLE_PRECISION_PERTURB
 
 member_name(FT, treatment, member) = string(lowercase(string(FT)), "_", treatment, "_", member)
 
+# `SINGLE_PRECISION_SEA_ICE_ROUNDING=compensated` compensates the sea ice sums of treated members too, which needs
+# the ClimaSeaIce branch whose forward Euler time stepper has a `rounding`
+function sea_ice_rounding()
+    choice = get(ENV, "SINGLE_PRECISION_SEA_ICE_ROUNDING", "plain")
+    choice in ("plain", "compensated") || throw(ArgumentError("the sea ice rounding is plain or compensated, not $choice"))
+    return choice == "compensated" ? Compensated() : nothing
+end
+
 """
     member_simulation(FT, treatment, member; years, output_directory, name = member_name(FT, treatment, member),
                       prefetch = false, async_output = false, conservation_record = true, diagnostics = true,
@@ -25,7 +33,8 @@ member_name(FT, treatment, member) = string(lowercase(string(FT)), "_", treatmen
 
 The one-degree OMIP simulation under repeat-year forcing in the float type `FT`, with (`treatment = "treated"`) or
 without (`"standard"`) the re-centered TEOS-10 equation of state and compensated tracer sums. Member 0 is
-unperturbed; member n > 0 adds temperature noise drawn with seed n.
+unperturbed; member n > 0 adds temperature noise drawn with seed n. A treated member also compensates the sums of
+its sea ice when the environment variable `SINGLE_PRECISION_SEA_ICE_ROUNDING` is `compensated`.
 
 `prefetch` loads the next forcing records on a background task, `async_output` compresses and writes the output
 on one, and `conservation_record` adds the `ConservationRecord` every five days: none changes the solution.
@@ -44,7 +53,8 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
 
     options = treatment == "treated" ?
         (timestepper = SplitRungeKuttaTimeStepper(rounding = Compensated()),
-         equation_of_state = RecenteredTEOS10EquationOfState) : NamedTuple()
+         equation_of_state = RecenteredTEOS10EquationOfState,
+         sea_ice_rounding = sea_ice_rounding()) : NamedTuple()
 
     configuration = OneDegree(; name, forcing_dataset = RepeatYearJRA55(), options..., configuration_options...)
 
@@ -58,6 +68,7 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
                                  checkpoint_interval = 365days)
 
     ocean = simulation.model.ocean.model
+    sea_ice = simulation.model.sea_ice.model
 
     # Refuse to run a member whose ocean is not in the float type it is named after
     for (name, field) in pairs(merge(ocean.velocities, ocean.tracers, (; η = ocean.free_surface.displacement)))
@@ -80,7 +91,9 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
 
     async_output && use_async_output!(simulation)
 
-    @info "Single-precision OMIP member" name FT treatment member years perturbation_amplitude prefetch async_output conservation_record diagnostics eltype(ocean.grid) ocean.timestepper ocean.buoyancy
+    # The sea ice kernels of a ClimaSeaIce with `rounding` take the time step in the float type of the sea ice grid,
+    # and those of ClimaSeaIce 0.7.7 in the type of the coupled time step
+    @info "Single-precision OMIP member" name FT treatment member years perturbation_amplitude prefetch async_output conservation_record diagnostics eltype(ocean.grid) ocean.timestepper ocean.buoyancy sea_ice_rounding=configuration.sea_ice.rounding sea_ice_timestepper=sea_ice.timestepper sea_ice_float_type=eltype(sea_ice.grid) coupled_Δt_type=typeof(simulation.Δt)
 
     return simulation
 end

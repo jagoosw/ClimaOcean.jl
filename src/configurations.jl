@@ -75,6 +75,8 @@ Sea ice
 =======
 
 - `sea_ice_advection`: Default: `IncrementalRemapping()`.
+- `sea_ice_rounding`: round-off treatment of the ice and snow updates: `nothing` for plain sums, or `Compensated()`
+  with a ClimaSeaIce whose `ForwardEulerTimeStepper` has a `rounding`. Default: `nothing`.
 - `sea_ice_ocean_drag_reference_depth`: depth [m] over which the ocean velocity of the ice--ocean drag is averaged.
   Default: 6.
 - `sea_ice_conductivity`: [W m⁻¹ K⁻¹]. Default: 2.
@@ -147,6 +149,7 @@ function OMIPConfiguration(; name = "omip",
                              river_mouth_diffusivity = 0.1,
                              river_mouth_mixing_depth = 10,
                              sea_ice_advection = IncrementalRemapping(),
+                             sea_ice_rounding = nothing,
                              sea_ice_ocean_drag_reference_depth = 6,
                              sea_ice_conductivity = 2,
                              sea_ice_thickness_categories = 4,
@@ -184,7 +187,8 @@ function OMIPConfiguration(; name = "omip",
                initial_condition_dataset, salinity_restoring_dataset, salinity_restoring_piston_velocity,
                total_water_normalization, river_mouth_diffusivity, river_mouth_mixing_depth)
 
-    sea_ice = (; advection = sea_ice_advection, ocean_drag_reference_depth = sea_ice_ocean_drag_reference_depth,
+    sea_ice = (; advection = sea_ice_advection, rounding = sea_ice_rounding,
+                 ocean_drag_reference_depth = sea_ice_ocean_drag_reference_depth,
                  conductivity = sea_ice_conductivity, thickness_categories = sea_ice_thickness_categories,
                  immersed_latitudes = sea_ice_immersed_latitudes, initial_condition = sea_ice_initial_condition)
 

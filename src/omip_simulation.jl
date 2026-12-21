@@ -108,6 +108,9 @@ function sea_ice_grid(grid, latitudes)
     return ImmersedBoundaryGrid(underlying_grid, GridFittedBottom(bottom_height); active_cells_map = true)
 end
 
+sea_ice_timestepper(::Nothing) = :ForwardEuler
+sea_ice_timestepper(rounding) = ForwardEulerTimeStepper(; rounding)
+
 """
     omip_sea_ice(grid, ocean, configuration)
 
@@ -121,6 +124,7 @@ function omip_sea_ice(grid, ocean, configuration)
 
     simulation = sea_ice_simulation(grid, ocean; dynamics,
                                     advection = sea_ice.advection,
+                                    timestepper = sea_ice_timestepper(sea_ice.rounding),
                                     internal_heat_flux = ConductiveFlux(; conductivity = sea_ice.conductivity, itd_shape),
                                     snow_thermodynamics = default_snow_thermodynamics(grid; itd_shape))
 

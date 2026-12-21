@@ -50,7 +50,7 @@ using NumericalEarth.EarthSystemModels.InterfaceComputations: LargeYeagerTransfe
 using NumericalEarth.Lands: global_grid_size
 using NumericalEarth.SeaIces: sea_ice_dynamics, default_snow_thermodynamics
 
-using ClimaSeaIce: ConductiveFlux, IncrementalRemapping, UniformThicknessDistribution
+using ClimaSeaIce: ConductiveFlux, ForwardEulerTimeStepper, IncrementalRemapping, UniformThicknessDistribution
 using GibbsSeaWater: gsw_ct_from_t, gsw_sa_from_sp
 using WorldOceanAtlasTools: WorldOceanAtlasTools
 
