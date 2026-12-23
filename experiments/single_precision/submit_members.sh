@@ -21,6 +21,7 @@
 #   sbatch submit_members.sh                             # 50 years
 #   YEARS=1 sbatch --array=0,5 --time=6:00:00 submit_members.sh   # a one-year Float64 and treated Float32 pair
 #   sbatch --array=9 --mem-per-cpu=20G submit_members.sh           # the treated Float64 member, outside the default array
+#   sbatch --array=10 --mem-per-cpu=20G submit_members.sh          # Float64 with the re-centered equation of state alone
 #
 # MEMBER_ENVIRONMENT=residual_fix runs a member in the environment of that directory, which follows the tip of the
 # Oceananigans branch, where the one of this directory stays at the commit the 50-year members ran with.
@@ -32,7 +33,8 @@
 members=("Float64 standard 0" "Float64 standard 1" "Float64 standard 2" "Float64 standard 3" "Float64 standard 4"
          "Float32 treated 0" "Float32 treated 1" "Float32 treated 2"
          "Float32 standard 0"
-         "Float64 treated 0")
+         "Float64 treated 0"
+         "Float64 recentered 0")
 
 IDX=${SLURM_ARRAY_TASK_ID:-0}
 

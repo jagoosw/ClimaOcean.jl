@@ -26,13 +26,21 @@ function sea_ice_rounding()
     return choice == "compensated" ? Compensated() : nothing
 end
 
+# The options of `OneDegree` for each treatment: `recentered` is the half of `treated` without the compensated sums
+treatment_options = Dict("standard"   => () -> NamedTuple(),
+                         "recentered" => () -> (; equation_of_state = RecenteredTEOS10EquationOfState),
+                         "treated"    => () -> (timestepper = SplitRungeKuttaTimeStepper(rounding = Compensated()),
+                                                equation_of_state = RecenteredTEOS10EquationOfState,
+                                                sea_ice_rounding = sea_ice_rounding()))
+
 """
     member_simulation(FT, treatment, member; years, output_directory, name = member_name(FT, treatment, member),
                       prefetch = false, async_output = false, conservation_record = true, diagnostics = true,
                       configuration_options = NamedTuple())
 
 The one-degree OMIP simulation under repeat-year forcing in the float type `FT`, with (`treatment = "treated"`) or
-without (`"standard"`) the re-centered TEOS-10 equation of state and compensated tracer sums. Member 0 is
+without (`"standard"`) the re-centered TEOS-10 equation of state and compensated tracer sums, or with the equation
+of state alone (`"recentered"`). Member 0 is
 unperturbed; member n > 0 adds temperature noise drawn with seed n. A treated member also compensates the sums of
 its sea ice when the environment variable `SINGLE_PRECISION_SEA_ICE_ROUNDING` is `compensated`.
 
@@ -44,17 +52,14 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
                            prefetch = false, async_output = false, conservation_record = true, diagnostics = true,
                            configuration_options = NamedTuple())
 
-    treatment in ("standard", "treated") || throw(ArgumentError("the treatment is standard or treated, not $treatment"))
+    treatment in keys(treatment_options) || throw(ArgumentError("the treatment is one of $(keys(treatment_options)), not $treatment"))
 
     # Closures, buoyancy and Coriolis take their float type from the default, not from the grid
     Oceananigans.defaults.FloatType = FT
 
     mkpath(output_directory)
 
-    options = treatment == "treated" ?
-        (timestepper = SplitRungeKuttaTimeStepper(rounding = Compensated()),
-         equation_of_state = RecenteredTEOS10EquationOfState,
-         sea_ice_rounding = sea_ice_rounding()) : NamedTuple()
+    options = treatment_options[treatment]()
 
     configuration = OneDegree(; name, forcing_dataset = RepeatYearJRA55(), options..., configuration_options...)
 
