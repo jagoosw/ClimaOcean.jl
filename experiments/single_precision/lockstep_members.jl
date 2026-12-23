@@ -37,7 +37,6 @@ residual(ocean, name) = isnothing(ocean.timestepper.residuals) ? nothing : ocean
 with_residual(c, ::Nothing) = Float64.(interior(c))
 with_residual(c, r) = Float64.(interior(c)) .+ Float64.(interior(r))
 
-tracer_diffusivity(ocean) = tracer_diffusivity(ocean.closure_fields)
 tracer_diffusivity(fields::Tuple) = first(filter(!isnothing, map(tracer_diffusivity, fields)))
 tracer_diffusivity(fields) = hasproperty(fields, :κc) ? fields.κc : nothing
 
@@ -49,7 +48,7 @@ function state(simulation)
     return (T = with_residual(ocean.tracers.T, residual(ocean, :T)),
             S = with_residual(ocean.tracers.S, residual(ocean, :S)),
             e = Float64.(interior(ocean.tracers.e)),
-            κ = Float64.(interior(tracer_diffusivity(ocean))),
+            κ = Float64.(interior(tracer_diffusivity(ocean.closure_fields))),
             u = Float64.(interior(ocean.velocities.u)),
             v = Float64.(interior(ocean.velocities.v)),
             η = Float64.(interior(ocean.free_surface.displacement)),
