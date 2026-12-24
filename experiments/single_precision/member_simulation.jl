@@ -26,9 +26,11 @@ function sea_ice_rounding()
     return choice == "compensated" ? Compensated() : nothing
 end
 
-# The options of `OneDegree` for each treatment: `recentered` is the half of `treated` without the compensated sums
+# The options of `OneDegree` for each treatment: `recentered` is the half of `treated` without the compensated sums,
+# and `recentered_tabulated` is `recentered` after `include("tabulated_sensitivities.jl")` at top level
 treatment_options = Dict("standard"   => () -> NamedTuple(),
                          "recentered" => () -> (; equation_of_state = RecenteredTEOS10EquationOfState),
+                         "recentered_tabulated" => () -> (; equation_of_state = RecenteredTEOS10EquationOfState),
                          "treated"    => () -> (timestepper = SplitRungeKuttaTimeStepper(rounding = Compensated()),
                                                 equation_of_state = RecenteredTEOS10EquationOfState,
                                                 sea_ice_rounding = sea_ice_rounding()))

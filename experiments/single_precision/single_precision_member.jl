@@ -3,7 +3,7 @@
 # The one-degree OMIP configuration under repeat-year forcing, in Float64 or Float32, with or without the
 # single-precision treatment (the re-centered TEOS-10 equation of state and compensated tracer sums):
 #
-#     julia --project single_precision_member.jl <Float64|Float32> <standard|treated> <member> [years]
+#     julia --project single_precision_member.jl <Float64|Float32> <standard|treated|recentered|recentered_tabulated> <member> [years]
 #
 # Member 0 is unperturbed; member n > 0 adds temperature noise drawn with seed n. A run that was stopped
 # continues from its latest checkpoint. `SINGLE_PRECISION_PREFETCH=true` and `SINGLE_PRECISION_ASYNC_OUTPUT=true`
@@ -15,6 +15,9 @@ FT = Dict("Float64" => Float64, "Float32" => Float32)[ARGS[1]]
 treatment = ARGS[2]
 member = parse(Int, ARGS[3])
 years = length(ARGS) > 3 ? parse(Float64, ARGS[4]) : 50
+
+# Methods are overwritten at top level, before the simulation that compiles them is built
+treatment == "recentered_tabulated" && include("tabulated_sensitivities.jl")
 
 name = member_name(FT, treatment, member)
 output_directory = joinpath(get(ENV, "SINGLE_PRECISION_OUTPUT", "output"), name)

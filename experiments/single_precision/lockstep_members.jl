@@ -6,7 +6,8 @@
 #     julia --project lockstep_members.jl <variant> <variant> [steps] [Float64|Float32]
 #
 # A variant is `standard`, `treated` (the re-centered equation of state and compensated sums), `recentered`
-# (the equation of state alone) or `compensated` (the sums alone). The difference fields of the steps listed in
+# (the equation of state alone), `recentered_tabulated` (that with the expansion coefficients of TEOS-10, which
+# cannot be paired with another re-centered variant) or `compensated` (the sums alone). The difference fields of the steps listed in
 # `LOCKSTEP_SAVE` (default `1,16,160,480`) are written to `lockstep_<variant>_<variant>.jld2`.
 
 include("member_simulation.jl")
@@ -16,11 +17,13 @@ using Printf
 
 variant_options = Dict("standard"    => NamedTuple(),
                        "recentered"  => (; equation_of_state = RecenteredTEOS10EquationOfState),
+                       "recentered_tabulated" => (; equation_of_state = RecenteredTEOS10EquationOfState),
                        "compensated" => (; timestepper = SplitRungeKuttaTimeStepper(rounding = Compensated())),
                        "treated"     => (; equation_of_state = RecenteredTEOS10EquationOfState,
                                            timestepper = SplitRungeKuttaTimeStepper(rounding = Compensated())))
 
 variants = ARGS[1:2]
+"recentered_tabulated" in variants && include("tabulated_sensitivities.jl")
 steps = length(ARGS) > 2 ? parse(Int, ARGS[3]) : 480
 FT = length(ARGS) > 3 ? Dict("Float64" => Float64, "Float32" => Float32)[ARGS[4]] : Float64
 saved_steps = parse.(Int, split(get(ENV, "LOCKSTEP_SAVE", "1,16,160,480"), ","))
