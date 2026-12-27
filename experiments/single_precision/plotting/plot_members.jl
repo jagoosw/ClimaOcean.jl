@@ -13,6 +13,10 @@
 #
 # `SINGLE_PRECISION_HIGHLIGHT=<member>` draws that member in orange over the others and shows only the years it
 # has: for a short test run beside the 50-year members, which otherwise look the same as it.
+#
+# `SINGLE_PRECISION_EXCLUDE=<member>,<member>` leaves members out of the plots and of the Float64 mean.
+# `SINGLE_PRECISION_COMPARE=<output directory>` adds the standard Float64 members of another experiment in green,
+# from the tables of its `analysis` directory, less the Float64 mean of this one.
 
 using CairoMakie
 using DelimitedFiles: readdlm
@@ -23,6 +27,22 @@ files = sort(filter(file -> startswith(file, "annual_") && endswith(file, ".csv"
 reference(name) = startswith(name, "float64_standard")
 
 highlight = get(ENV, "SINGLE_PRECISION_HIGHLIGHT", "")
+excluded = split(get(ENV, "SINGLE_PRECISION_EXCLUDE", ""), ','; keepempty = false)
+compared_directory = get(ENV, "SINGLE_PRECISION_COMPARE", "")
+
+# The standard Float64 members of the other experiment over the years of this one, with NaN where it has none
+function compared_members(file, years)
+    path = joinpath(compared_directory, "analysis", file)
+    (isempty(compared_directory) || !isfile(path)) && return zeros(length(years), 0)
+    table, header = readdlm(path, ','; header = true)
+    columns = findall(reference, string.(vec(header)))
+    values = fill(NaN, length(years), length(columns))
+    for (row, year) in enumerate(years)
+        r = findfirst(==(year), table[:, 1])
+        isnothing(r) || (values[row, :] .= Float64.(table[r, columns]))
+    end
+    return values
+end
 
 member_color(name) = name == highlight ? :darkorange : reference(name) ? (:grey50, 0.8) : startswith(name, "float64_treated") ? :black :
                      startswith(name, "float32_treated") ? :dodgerblue : :firebrick
@@ -40,9 +60,10 @@ function plot_members(filename, shown; errors = true)
 
     for (n, file) in enumerate(files)
         table, header = readdlm(joinpath(directory, file), ','; header = true)
-        names = string.(vec(header))[2:end]
+        kept = findall(name -> !(name in excluded), string.(vec(header))[2:end])
+        names = string.(vec(header))[2:end][kept]
         years = table[:, 1]
-        values = Float64.(table[:, 2:end])
+        values = Float64.(table[:, 2:end])[:, kept]
         ensemble_mean = [reference_mean(values[year, reference.(names)]) for year in axes(values, 1)]
 
         title = replace(file, "annual_" => "", ".csv" => "")
@@ -55,6 +76,11 @@ function plot_members(filename, shown; errors = true)
         last_year = isnothing(h) ? length(years) : something(findlast(!isnan, values[:, h]), length(years))
         shown_years = 1:last_year
 
+        compared = compared_members(file, years)
+        for m in axes(compared, 2)
+            lines!(axis, years[shown_years], compared[shown_years, m] .- offset[shown_years]; color = (:seagreen, 0.8), linewidth = 1)
+        end
+
         # the other members are drawn over the ensemble, and the highlighted one over them all
         for m in sortperm(names; by = name -> (name == highlight, !reference(name)))
             shown(names[m]) || continue
@@ -66,6 +92,7 @@ function plot_members(filename, shown; errors = true)
 
     heading = (errors ? "Member less the standard Float64 mean" : "Members") * ": standard Float64 grey, treated Float64 black, treated Float32 blue, standard Float32 red"
     isempty(highlight) || (heading *= ", $highlight orange")
+    isempty(compared_directory) || (heading *= ", standard Float64 of $(basename(compared_directory)) green")
     Label(figure[0, :], heading; fontsize = 18)
 
     save(joinpath(directory, filename), figure)
