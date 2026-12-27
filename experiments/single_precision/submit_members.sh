@@ -23,6 +23,7 @@
 #   sbatch --array=9 --mem-per-cpu=20G submit_members.sh           # the treated Float64 member, outside the default array
 #   sbatch --array=10 --mem-per-cpu=20G submit_members.sh          # Float64 with the re-centered equation of state alone
 #   sbatch --array=11 --mem-per-cpu=20G submit_members.sh          # that with the expansion coefficients of TEOS-10
+#   sbatch --array=12,13 --mem-per-cpu=20G submit_members.sh       # treated Float32 with those coefficients
 #
 # MEMBER_ENVIRONMENT=residual_fix runs a member in the environment of that directory, which follows the tip of the
 # Oceananigans branch, where the one of this directory stays at the commit the 50-year members ran with.
@@ -36,7 +37,8 @@ members=("Float64 standard 0" "Float64 standard 1" "Float64 standard 2" "Float64
          "Float32 standard 0"
          "Float64 treated 0"
          "Float64 recentered 0"
-         "Float64 recentered_tabulated 0")
+         "Float64 recentered_tabulated 0"
+         "Float32 treated_tabulated 0" "Float32 treated_tabulated 1")
 
 IDX=${SLURM_ARRAY_TASK_ID:-0}
 

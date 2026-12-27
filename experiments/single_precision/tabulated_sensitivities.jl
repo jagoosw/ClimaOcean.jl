@@ -4,8 +4,7 @@
 # polynomials, which differ from the derivatives of its density polynomial by a few parts in 10⁹, where the
 # re-centered equation of state differentiates the density polynomial. Including this file makes the re-centered
 # equation of state take its coefficients from the polynomials of `TEOS10EquationOfState` too, which leaves the
-# level-relative buoyancy as its only difference. This is a diagnostic for Float64 members, and overwrites methods
-# of Oceananigans.
+# level-relative buoyancy as its only difference. This overwrites methods of Oceananigans.
 
 using Oceananigans.BuoyancyFormulations: BuoyancyFormulations, RecenteredEquationOfState, Zᶜᶜᶜ, Zᶜᶜᶠ, θ_and_sᴬ
 using Oceananigans.Operators: ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, ℑzᵃᵃᶠ
