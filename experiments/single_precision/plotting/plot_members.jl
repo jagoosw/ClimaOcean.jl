@@ -44,7 +44,8 @@ function compared_members(file, years)
     return values
 end
 
-member_color(name) = name == highlight ? :darkorange : reference(name) ? (:grey50, 0.8) : startswith(name, "float64_treated") ? :black :
+member_color(name) = name == highlight ? :darkorange : reference(name) ? (:grey50, 0.8) : occursin("tabulated", name) ? :purple :
+                     startswith(name, "float64_treated") ? :black :
                      startswith(name, "float32_treated") ? :dodgerblue : :firebrick
 
 # The mean of the members that have the year
@@ -90,7 +91,7 @@ function plot_members(filename, shown; errors = true)
         end
     end
 
-    heading = (errors ? "Member less the standard Float64 mean" : "Members") * ": standard Float64 grey, treated Float64 black, treated Float32 blue, standard Float32 red"
+    heading = (errors ? "Member less the standard Float64 mean" : "Members") * ": standard Float64 grey, treated Float64 black, treated Float32 blue, standard Float32 red, tabulated coefficients purple"
     isempty(highlight) || (heading *= ", $highlight orange")
     isempty(compared_directory) || (heading *= ", standard Float64 of $(basename(compared_directory)) green")
     Label(figure[0, :], heading; fontsize = 18)
