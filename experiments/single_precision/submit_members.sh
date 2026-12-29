@@ -28,6 +28,12 @@
 #   sbatch --array=17-23 --mem-per-cpu=20G submit_members.sh       # seven more standard Float64 members
 #   MEMBER_ENVIRONMENT=sea_ice_fix sbatch --array=24-26 --mem-per-cpu=20G submit_members.sh   # treated Float32 with compensated sea ice
 #
+# MEMBER_SPEC="<float type> <treatment>" takes the member number from the array index in place of the list below,
+# for any number of seeds. The one-year pairs, two of each at a time:
+#
+#   MEMBER_SPEC="Float64 standard" YEARS=1 sbatch --array=1-20%2 --mem-per-cpu=20G submit_members.sh
+#   MEMBER_SPEC="Float32 treated_ice_tabulated" MEMBER_ENVIRONMENT=sea_ice_fix YEARS=1 sbatch --array=1-20%2 --mem-per-cpu=20G submit_members.sh
+#
 # MEMBER_ENVIRONMENT=residual_fix runs a member in the environment of that directory, which follows the tip of the
 # Oceananigans branch, where the one of this directory stays at the commit the 50-year members ran with.
 #
@@ -48,6 +54,8 @@ members=("Float64 standard 0" "Float64 standard 1" "Float64 standard 2" "Float64
          "Float32 treated_ice 0" "Float32 treated_ice 1" "Float32 treated_ice 2")
 
 IDX=${SLURM_ARRAY_TASK_ID:-0}
+member=${MEMBER_SPEC:+$MEMBER_SPEC $IDX}
+member=${member:-${members[$IDX]}}
 
 # Every input is read from ./data, which `link_data.sh` fills with links to the data already on Bouchet
 [ -d data/JRA55 ] || { echo "no ./data: run 'bash link_data.sh' first"; exit 1; }
@@ -58,7 +66,7 @@ export SINGLE_PRECISION_OUTPUT=${SINGLE_PRECISION_OUTPUT:-/nfs/roberts/pi/pi_ey2
 module purge
 module load Julia
 
-echo "[$IDX] ${members[$IDX]} for ${YEARS:-50} years on $(hostname), output in $SINGLE_PRECISION_OUTPUT"
+echo "[$IDX] $member for ${YEARS:-50} years on $(hostname), output in $SINGLE_PRECISION_OUTPUT"
 nvidia-smi --query-gpu=name,driver_version --format=csv
 
-julia --project=${MEMBER_ENVIRONMENT:-.} --threads=4 --gcthreads=4,1 single_precision_member.jl ${members[$IDX]} ${YEARS:-50}
+julia --project=${MEMBER_ENVIRONMENT:-.} --threads=4 --gcthreads=4,1 single_precision_member.jl $member ${YEARS:-50}
