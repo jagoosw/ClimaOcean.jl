@@ -7,8 +7,9 @@
 # Annual means of every metric below for every member found in the output directory, then, over the years
 # `first year` to `last year` (default 28 to 47), the departure of each Float32 member from the mean of the
 # Float64 ensemble as a ratio to the standard deviation of the Float64 members. Members that do not cover the
-# window are left out of the comparison and named. `stride` (default 4) reads every `stride`-th record of the
-# three-dimensional output for the transports, which are the slow part; `stride = 0` skips them.
+# window are left out of the comparison and named. `stride` (default 1) reads every `stride`-th record of the
+# three-dimensional output for the transports, which are the slow part; `stride = 0` skips them. A stride above
+# one samples the seasonal cycle of the transports unevenly from year to year, which adds noise to their annual means.
 #
 # Written to `<output directory>/analysis`: `annual_<metric>.csv` (one row per year, one column per member) and
 # `comparison.csv` and `physical_comparison.csv`. Plot the errors with `plot_members.jl`.
@@ -27,7 +28,7 @@ const year = 365days
 
 first_year = length(ARGS) > 0 ? parse(Int, ARGS[1]) : 28
 last_year = length(ARGS) > 1 ? parse(Int, ARGS[2]) : 47
-stride = length(ARGS) > 2 ? parse(Int, ARGS[3]) : 4
+stride = length(ARGS) > 2 ? parse(Int, ARGS[3]) : 1
 
 directory = get(ENV, "SINGLE_PRECISION_OUTPUT", "output")
 analysis_directory = joinpath(directory, "analysis")
@@ -331,8 +332,10 @@ isempty(left_out) || @warn "These members do not cover years $first_year to $las
 # A further member of the ensemble departs from the mean of n members by less than this many of their standard
 # deviations 95% of the time (Student's t with n - 1 degrees of freedom, times √(1 + 1/n))
 n = length(ensemble)
-student_t = Dict(2 => 12.71, 3 => 4.303, 4 => 3.182, 5 => 2.776, 6 => 2.571)
-bound = haskey(student_t, n) ? student_t[n] * sqrt(1 + 1 / n) : NaN
+student_t = (12.71, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
+             2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
+quantile = n < 2 ? NaN : n - 1 ≤ length(student_t) ? student_t[n - 1] : 1.960 + 2.4 / (n - 1) # to 0.003 past the table
+bound = quantile * sqrt(1 + 1 / n)
 
 println("\n######## Years $first_year to $last_year: $n standard Float64 members, $(length(tests)) other members")
 println("######## A Float64 member departs by less than $(round(bound, digits = 2)) ensemble standard deviations 95% of the time\n")

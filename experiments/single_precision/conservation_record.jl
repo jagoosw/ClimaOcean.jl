@@ -20,6 +20,13 @@ using Oceananigans.Operators: Azᶜᶜᶜ, Δrᶜᶜᶜ
 
 host_array(operation) = Float64.(Array(interior(compute!(Field(operation)))))
 
+# A compensated sum holds a quantity as its field plus the residual of the round-off of that field. A time stepper
+# without compensated sums has no residuals, or no such property at all
+host_interior(field) = Float64.(Array(interior(field)))
+residuals(timestepper) = hasproperty(timestepper, :residuals) ? timestepper.residuals : nothing
+host_residual(::Nothing, name) = 0.0
+host_residual(residuals, name) = host_interior(residuals[name])
+
 struct ConservationRecord
     path :: String
     reference_volume :: Array{Float64, 3} # of the cells at rest [m³]
@@ -68,6 +75,9 @@ saved_record(values::Matrix, n) = values[:, n]
 
 level_sum(a) = vec(sum(a; dims = (1, 2)))
 
+surface_residual(::Nothing, name) = 0.0
+surface_residual(residuals, name) = host_interior(residuals[name])[:, :, 1]
+
 function (record::ConservationRecord)(simulation)
     ocean = simulation.model.ocean.model
     sea_ice = simulation.model.sea_ice.model
@@ -76,8 +86,9 @@ function (record::ConservationRecord)(simulation)
     isempty(series["time"]) && continue_record!(record, time(simulation))
     !isempty(series["time"]) && last(series["time"]) ≥ time(simulation) && return nothing
 
-    T = Float64.(Array(interior(ocean.tracers.T)))
-    S = Float64.(Array(interior(ocean.tracers.S)))
+    T = host_interior(ocean.tracers.T) .+ host_residual(residuals(ocean.timestepper), :T)
+    S = host_interior(ocean.tracers.S) .+ host_residual(residuals(ocean.timestepper), :S)
+    ice_residuals = residuals(sea_ice.timestepper)
     η = Float64.(Array(interior(ocean.free_surface.displacement)))[:, :, 1]
     hⁱ = Float64.(Array(interior(sea_ice.ice_thickness)))[:, :, 1]
     hˢ = Float64.(Array(interior(sea_ice.snow_thickness)))[:, :, 1]
@@ -98,8 +109,8 @@ function (record::ConservationRecord)(simulation)
     push!(series["level_volume"], level_volume)
     push!(series["level_mean_temperature"], level_sum(T .* volume) ./ wet_levels)
     push!(series["level_mean_salinity"], level_sum(S .* volume) ./ wet_levels)
-    push!(series["sea_ice_volume"], sum(hⁱ .* ℵ .* record.area))
-    push!(series["snow_volume"], sum(hˢ .* ℵ .* record.area))
+    push!(series["sea_ice_volume"], sum((hⁱ .* ℵ .+ surface_residual(ice_residuals, :𝓋)) .* record.area))
+    push!(series["snow_volume"], sum((hˢ .* ℵ .+ surface_residual(ice_residuals, :𝓋s)) .* record.area))
 
     jldsave(record.path; (Symbol(name) => stack_records(values) for (name, values) in series)...)
 
