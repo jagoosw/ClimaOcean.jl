@@ -33,6 +33,8 @@
 #
 #   MEMBER_SPEC="Float64 standard" YEARS=1 sbatch --array=1-20%2 --mem-per-cpu=20G submit_members.sh
 #   MEMBER_SPEC="Float32 treated_ice_tabulated" MEMBER_ENVIRONMENT=sea_ice_fix YEARS=1 sbatch --array=1-20%2 --mem-per-cpu=20G submit_members.sh
+#   MEMBER_SPEC="Float32 treated_ice_tabulated" MEMBER_ENVIRONMENT=kelvin_fix YEARS=1 sbatch --array=1-5 …   # with the kelvin conversion fixed
+#   MEMBER_SPEC="Float64 standard_ice" MEMBER_ENVIRONMENT=sea_ice_fix YEARS=1 sbatch --array=1-5 …            # Float64 with compensated sea ice
 #
 # MEMBER_ENVIRONMENT=residual_fix runs a member in the environment of that directory, which follows the tip of the
 # Oceananigans branch, where the one of this directory stays at the commit the 50-year members ran with.
