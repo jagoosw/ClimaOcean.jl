@@ -7,7 +7,8 @@
 #
 # Member 0 is unperturbed; member n > 0 adds temperature noise drawn with seed n. A run that was stopped
 # continues from its latest checkpoint. `SINGLE_PRECISION_PREFETCH=true` and `SINGLE_PRECISION_ASYNC_OUTPUT=true`
-# move the forcing reads and the output writes to background tasks.
+# move the forcing reads and the output writes to background tasks, and `SINGLE_PRECISION_STEP_OUTPUT=true` writes
+# the surface state, the sea ice and their fluxes at every time step, for short runs.
 
 include("member_simulation.jl")
 
@@ -24,7 +25,8 @@ output_directory = joinpath(get(ENV, "SINGLE_PRECISION_OUTPUT", "output"), name)
 
 simulation = member_simulation(FT, treatment, member; years, output_directory, name,
                                prefetch = parse(Bool, get(ENV, "SINGLE_PRECISION_PREFETCH", "false")),
-                               async_output = parse(Bool, get(ENV, "SINGLE_PRECISION_ASYNC_OUTPUT", "false")))
+                               async_output = parse(Bool, get(ENV, "SINGLE_PRECISION_ASYNC_OUTPUT", "false")),
+                               step_output = parse(Bool, get(ENV, "SINGLE_PRECISION_STEP_OUTPUT", "false")))
 
 checkpoints = filter(file -> occursin(name * "_checkpoint", file), readdir(output_directory))
 

@@ -1,5 +1,7 @@
 using ClimaOcean
 using NumericalEarth
+using NumericalEarth.Diagnostics: frazil_temperature_flux, net_ocean_temperature_flux, sea_ice_ocean_temperature_flux,
+                                  atmosphere_ocean_temperature_flux, sea_ice_ocean_salinity_flux
 using Oceananigans
 using Oceananigans.Units
 using Oceananigans.RoundingTreatments: Compensated
@@ -42,6 +44,35 @@ treatment_options = Dict("standard"   => () -> NamedTuple(),
                          "treated_ice" => () -> merge(treated_options(), (; sea_ice_rounding = Compensated())),
                          "treated_ice_tabulated" => () -> merge(treated_options(), (; sea_ice_rounding = Compensated())))
 
+# The surface state, the sea ice and the fluxes between them at every coupled time step, not averaged, to find the
+# step at which two members part
+function add_step_output!(simulation, output_directory, name)
+    coupled_model = simulation.model
+    ocean = coupled_model.ocean.model
+    sea_ice = coupled_model.sea_ice.model
+    Nz = size(ocean.grid, 3)
+
+    outputs = Dict{Symbol, Any}(:tos => view(ocean.tracers.T, :, :, Nz),
+                                :sos => view(ocean.tracers.S, :, :, Nz),
+                                :siconc => sea_ice.ice_concentration,
+                                :sithick => sea_ice.ice_thickness,
+                                :sisnthick => sea_ice.snow_thickness,
+                                :sitemptop => sea_ice.snow_thermodynamics.top_surface_temperature,
+                                :hfds => coupled_model.interfaces.net_fluxes.ocean.T,
+                                :wfo => coupled_model.interfaces.net_fluxes.ocean.S,
+                                :JTf => frazil_temperature_flux(coupled_model),
+                                :JTn => net_ocean_temperature_flux(coupled_model),
+                                :JTio => sea_ice_ocean_temperature_flux(coupled_model),
+                                :JTao => atmosphere_ocean_temperature_flux(coupled_model),
+                                :JSio => sea_ice_ocean_salinity_flux(coupled_model))
+
+    simulation.output_writers[:steps] = JLD2Writer(ocean, outputs; including = Symbol[], dir = output_directory,
+                                                   overwrite_files = true, schedule = IterationInterval(1),
+                                                   filename = name * "_steps")
+
+    return simulation
+end
+
 """
     member_simulation(FT, treatment, member; years, output_directory, name = member_name(FT, treatment, member),
                       prefetch = false, async_output = false, conservation_record = true, diagnostics = true,
@@ -59,7 +90,7 @@ on one, and `conservation_record` adds the `ConservationRecord` every five days:
 """
 function member_simulation(FT, treatment, member; years, output_directory, name = member_name(FT, treatment, member),
                            prefetch = false, async_output = false, conservation_record = true, diagnostics = true,
-                           configuration_options = NamedTuple())
+                           step_output = false, configuration_options = NamedTuple())
 
     treatment in keys(treatment_options) || throw(ArgumentError("the treatment is one of $(keys(treatment_options)), not $treatment"))
 
@@ -102,6 +133,8 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
     conservation_record &&
         add_callback!(simulation, ConservationRecord(simulation.model, joinpath(output_directory, name * "_conservation.jld2")),
                       TimeInterval(5days); name = :conservation_record)
+
+    step_output && add_step_output!(simulation, output_directory, name)
 
     async_output && use_async_output!(simulation)
 
