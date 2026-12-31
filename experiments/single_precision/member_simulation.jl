@@ -66,6 +66,26 @@ function add_step_output!(simulation, output_directory, name)
                                 :JTao => atmosphere_ocean_temperature_flux(coupled_model),
                                 :JSio => sea_ice_ocean_salinity_flux(coupled_model))
 
+    # `SINGLE_PRECISION_FLUX_TERMS=true` adds every term of the air-sea flux computation and the states it is
+    # computed from, to find the term in which two float types differ
+    if get(ENV, "SINGLE_PRECISION_FLUX_TERMS", "false") == "true"
+        interfaces = coupled_model.interfaces
+        interface = interfaces.atmosphere_ocean_interface
+        groups = (flux = interface.fluxes,
+                  interface = (; temperature = interface.temperature, specific_humidity = interface.specific_humidity),
+                  atmosphere = interfaces.exchanger.atmosphere.state,
+                  radiation = interfaces.exchanger.radiation.state,
+                  radiative_flux = coupled_model.radiation.interface_fluxes.ocean,
+                  ocean = interfaces.exchanger.ocean.state)
+
+        for (group, fields) in pairs(groups), field_name in propertynames(fields)
+            field = getproperty(fields, field_name)
+            field isa Field && (outputs[Symbol(group, :_, field_name)] = field)
+        end
+
+        @info "flux term outputs: $(sort(collect(keys(outputs))))"
+    end
+
     simulation.output_writers[:steps] = JLD2Writer(ocean, outputs; including = Symbol[], dir = output_directory,
                                                    overwrite_files = true, schedule = IterationInterval(1),
                                                    filename = name * "_steps")
