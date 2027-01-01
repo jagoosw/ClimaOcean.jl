@@ -157,6 +157,34 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
         set!(ocean, T = T)
     end
 
+    # `SINGLE_PRECISION_INITIAL_STATE=<output directory of the Float64 members>` starts a compensated member from the
+    # initial temperature and salinity of the Float64 standard member with its seed: each is rounded to `FT` and
+    # what the rounding drops goes into the residual of its compensated sum, so the two start from the same state
+    initial_state = get(ENV, "SINGLE_PRECISION_INITIAL_STATE", "")
+    residuals = ocean.timestepper.residuals
+
+    if !isempty(initial_state) && !isnothing(residuals)
+        reference = member_name(Float64, "standard_ice", member)
+        Nx, Ny, Nz = size(ocean.grid)
+        Hx, Hy, Hz = Oceananigans.Grids.halo_size(ocean.grid)
+
+        reference_state = jldopen(joinpath(initial_state, reference, reference * "_checkpoint_iteration0.jld2")) do file
+            map((:T, :S)) do tracer
+                data = parent(file["simulation/model/ocean/model/tracers/$tracer/data"])
+                Float64.(data[Hx+1:Hx+Nx, Hy+1:Hy+Ny, Hz+1:Hz+Nz])
+            end
+        end
+
+        rounded = map(tracer -> FT.(tracer), reference_state)
+        set!(ocean, T = rounded[1], S = rounded[2])
+
+        for (tracer, wide, narrow) in zip((:T, :S), reference_state, rounded)
+            set!(residuals[tracer], FT.(wide .- Float64.(narrow)))
+        end
+
+        @info "Initial temperature and salinity from $reference, with the rounding in the residuals"
+    end
+
     conservation_record &&
         add_callback!(simulation, ConservationRecord(simulation.model, joinpath(output_directory, name * "_conservation.jld2")),
                       TimeInterval(5days); name = :conservation_record)
