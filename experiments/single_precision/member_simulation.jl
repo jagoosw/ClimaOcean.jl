@@ -154,7 +154,23 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
     residuals = ocean.timestepper.residuals
     wide_initial_state = FT != Float64 && !isnothing(residuals)
 
-    if wide_initial_state
+    # `SINGLE_PRECISION_INITIAL_STATE=<output directory of the Float64 members>` takes that state from the checkpoint
+    # of the Float64 standard member with the same seed instead: the interpolation of the climatology differs
+    # between the CPU and the GPU by more than the rounding, and a same-seed pair needs the same start
+    twin_directory = get(ENV, "SINGLE_PRECISION_INITIAL_STATE", "")
+    twin_initial_state = wide_initial_state && !isempty(twin_directory)
+
+    if twin_initial_state
+        twin = member_name(Float64, "standard_ice", member)
+        Nx, Ny, Nz = size(ocean.grid)
+        Hx, Hy, Hz = Oceananigans.Grids.halo_size(ocean.grid)
+        T, S = jldopen(joinpath(twin_directory, twin, twin * "_checkpoint_iteration0.jld2")) do file
+            map((:T, :S)) do tracer
+                data = parent(file["simulation/model/ocean/model/tracers/$tracer/data"])
+                Float64.(data[Hx+1:Hx+Nx, Hy+1:Hy+Ny, Hz+1:Hz+Nz])
+            end
+        end
+    elseif wide_initial_state
         Oceananigans.defaults.FloatType = Float64
         initial_grid = ClimaOcean.omip_grid(configuration, CPU())
         T = CenterField(initial_grid)
@@ -164,15 +180,15 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
         ClimaOcean.convert_to_teos10!(T, S)
         ClimaOcean.flatten_polar_cap!(T, S, configuration.grid.polar_cap_latitude)
         Oceananigans.defaults.FloatType = FT
+        T = Float64.(Array(interior(T)))
+        S = Float64.(Array(interior(S)))
     else
         initial_grid = ocean.grid
-        T, S = ocean.tracers.T, ocean.tracers.S
+        T = Float64.(Array(interior(ocean.tracers.T)))
+        S = Float64.(Array(interior(ocean.tracers.S)))
     end
 
-    T = Float64.(Array(interior(T)))
-    S = Float64.(Array(interior(S)))
-
-    if member > 0
+    if member > 0 && !twin_initial_state
         Nx, Ny, Nz = size(initial_grid)
         z = reshape(Array(znodes(initial_grid, Center())), 1, 1, Nz)
         T .+= perturbation_amplitude .* randn(Xoshiro(member), Nx, Ny, Nz) .* exp.(z ./ 1000)
@@ -183,7 +199,7 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
         set!(ocean; rounded...)
         set!(residuals.T, FT.(T .- Float64.(rounded.T)))
         set!(residuals.S, FT.(S .- Float64.(rounded.S)))
-        @info "Initial temperature and salinity computed in Float64, with the rounding in the residuals"
+        @info "Initial temperature and salinity in Float64, with the rounding in the residuals" twin_initial_state
     elseif member > 0
         set!(ocean, T = T)
     end
