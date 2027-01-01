@@ -148,29 +148,17 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
     end
     eltype(ocean.grid) == FT || error("the ocean grid is $(eltype(ocean.grid)), not $FT")
 
-    # A compensated member in single precision computes its initial temperature and salinity in double precision on
-    # the CPU, as a Float64 member does. Each is rounded to `FT`, and what the rounding drops goes into the residual
-    # of its compensated sum, so the member starts from the state of its Float64 twin
-    residuals = ocean.timestepper.residuals
-    wide_initial_state = FT != Float64 && !isnothing(residuals)
-
-    # `SINGLE_PRECISION_INITIAL_STATE=<output directory of the Float64 members>` takes that state from the checkpoint
-    # of the Float64 standard member with the same seed instead: the interpolation of the climatology differs
-    # between the CPU and the GPU by more than the rounding, and a same-seed pair needs the same start
+    # Every member computes its initial temperature and salinity in double precision on the CPU, so that members of
+    # both float types and on any device start from the same state: the climatology is interpolated in the single
+    # precision of its own grid, and that sum differs in the last bit between the CPU and the GPU. A compensated
+    # member in single precision rounds the state to `FT` and puts what the rounding drops into the residuals of
+    # its compensated sums.
+    #
+    # `SINGLE_PRECISION_INITIAL_STATE=<output directory of Float64 members>` takes the state from the checkpoint of
+    # the Float64 standard member with the same seed instead, to pair a member with one that started on the GPU
     twin_directory = get(ENV, "SINGLE_PRECISION_INITIAL_STATE", "")
-    twin_initial_state = wide_initial_state && !isempty(twin_directory)
 
-    if twin_initial_state
-        twin = member_name(Float64, "standard_ice", member)
-        Nx, Ny, Nz = size(ocean.grid)
-        Hx, Hy, Hz = Oceananigans.Grids.halo_size(ocean.grid)
-        T, S = jldopen(joinpath(twin_directory, twin, twin * "_checkpoint_iteration0.jld2")) do file
-            map((:T, :S)) do tracer
-                data = parent(file["simulation/model/ocean/model/tracers/$tracer/data"])
-                Float64.(data[Hx+1:Hx+Nx, Hy+1:Hy+Ny, Hz+1:Hz+Nz])
-            end
-        end
-    elseif wide_initial_state
+    if isempty(twin_directory)
         Oceananigans.defaults.FloatType = Float64
         initial_grid = ClimaOcean.omip_grid(configuration, CPU())
         T = CenterField(initial_grid)
@@ -180,29 +168,37 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
         ClimaOcean.convert_to_teos10!(T, S)
         ClimaOcean.flatten_polar_cap!(T, S, configuration.grid.polar_cap_latitude)
         Oceananigans.defaults.FloatType = FT
-        T = Float64.(Array(interior(T)))
-        S = Float64.(Array(interior(S)))
+        T = Array(interior(T))
+        S = Array(interior(S))
+
+        if member > 0
+            Nx, Ny, Nz = size(initial_grid)
+            z = reshape(Array(znodes(initial_grid, Center())), 1, 1, Nz)
+            T .+= perturbation_amplitude .* randn(Xoshiro(member), Nx, Ny, Nz) .* exp.(z ./ 1000)
+        end
     else
-        initial_grid = ocean.grid
-        T = Float64.(Array(interior(ocean.tracers.T)))
-        S = Float64.(Array(interior(ocean.tracers.S)))
+        twin = member_name(Float64, "standard_ice", member)
+        Nx, Ny, Nz = size(ocean.grid)
+        Hx, Hy, Hz = Oceananigans.Grids.halo_size(ocean.grid)
+        T, S = jldopen(joinpath(twin_directory, twin, twin * "_checkpoint_iteration0.jld2")) do file
+            map((:T, :S)) do tracer
+                data = parent(file["simulation/model/ocean/model/tracers/$tracer/data"])
+                Float64.(data[Hx+1:Hx+Nx, Hy+1:Hy+Ny, Hz+1:Hz+Nz])
+            end
+        end
     end
 
-    if member > 0 && !twin_initial_state
-        Nx, Ny, Nz = size(initial_grid)
-        z = reshape(Array(znodes(initial_grid, Center())), 1, 1, Nz)
-        T .+= perturbation_amplitude .* randn(Xoshiro(member), Nx, Ny, Nz) .* exp.(z ./ 1000)
-    end
+    rounded = (T = FT.(T), S = FT.(S))
+    set!(ocean; rounded...)
 
-    if wide_initial_state
-        rounded = (T = FT.(T), S = FT.(S))
-        set!(ocean; rounded...)
+    residuals = ocean.timestepper.residuals
+
+    if FT != Float64 && !isnothing(residuals)
         set!(residuals.T, FT.(T .- Float64.(rounded.T)))
         set!(residuals.S, FT.(S .- Float64.(rounded.S)))
-        @info "Initial temperature and salinity in Float64, with the rounding in the residuals" twin_initial_state
-    elseif member > 0
-        set!(ocean, T = T)
     end
+
+    @info "Initial temperature and salinity computed in Float64 on the CPU" twin_directory
 
     conservation_record &&
         add_callback!(simulation, ConservationRecord(simulation.model, joinpath(output_directory, name * "_conservation.jld2")),
