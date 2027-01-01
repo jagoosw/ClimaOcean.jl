@@ -121,14 +121,21 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
 
     options = treatment_options[treatment]()
 
-    configuration = OneDegree(; name, forcing_dataset = RepeatYearJRA55(), options..., configuration_options...)
+    # `SINGLE_PRECISION_FORCING_DATASET=multi_year` forces with JRA55-do from 1958 to 2018 in place of the repeat year
+    forcing_choice = get(ENV, "SINGLE_PRECISION_FORCING_DATASET", "repeat_year")
+    forcing_choice in ("repeat_year", "multi_year") || throw(ArgumentError("the forcing is repeat_year or multi_year, not $forcing_choice"))
+    multi_year = forcing_choice == "multi_year"
+    forcing_dataset = multi_year ? MultiYearJRA55() : RepeatYearJRA55()
+    dates = multi_year ? (DateTime(1958, 1, 1), DateTime(2018, 1, 1)) : (DateTime(1990, 1, 1), DateTime(1990, 12, 31, 21))
+
+    configuration = OneDegree(; name, forcing_dataset, options..., configuration_options...)
 
     arch = get(ENV, "SINGLE_PRECISION_ARCHITECTURE", "GPU") == "CPU" ? CPU() : GPU()
 
     forcing_directory = get(ENV, "SINGLE_PRECISION_FORCING", NumericalEarth.DataWrangling.JRA55.download_JRA55_cache)
 
     simulation = omip_simulation(configuration; arch, output_directory, forcing_directory, prefetch, diagnostics,
-                                 dates = (DateTime(1990, 1, 1), DateTime(1990, 12, 31, 21)),
+                                 dates,
                                  stop_time = years * 365days,
                                  checkpoint_interval = 365days)
 

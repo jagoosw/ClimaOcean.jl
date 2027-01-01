@@ -22,6 +22,13 @@ for variable in friver huss licalvf prra prsn psl rlds rsds tas uas vas; do
     link $OAEMIP_DATA/forcing_data/RYF.$variable.1990_1991.nc JRA55
 done
 
+# JRA55-do from 1958 to 2018, for SINGLE_PRECISION_FORCING_DATASET=multi_year
+for year in $(seq 1958 2018); do
+    for file in $OAEMIP_DATA/forcing_data/*_input4MIPs_atmosphericState_OMIP_MRI-JRA55-do-1-5-0_gr_${year}0101*.nc; do
+        link $file JRA55
+    done
+done
+
 link $OAEMIP_DATA/caches/ORCA/eORCA1.2_mesh_mask.nc ORCA
 link $OAEMIP_DATA/caches/ORCA/eORCA_R1_bathy_meter_v2.2.nc ORCA
 
