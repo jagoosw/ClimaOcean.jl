@@ -139,7 +139,7 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
     simulation = omip_simulation(configuration; arch, output_directory, forcing_directory, prefetch, diagnostics,
                                  dates,
                                  stop_time = years * 365days,
-                                 checkpoint_interval = 365days)
+                                 checkpoint_interval = parse(Float64, get(ENV, "SINGLE_PRECISION_CHECKPOINT_YEARS", "1")) * 365days)
 
     ocean = simulation.model.ocean.model
     sea_ice = simulation.model.sea_ice.model
