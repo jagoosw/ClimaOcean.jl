@@ -58,6 +58,8 @@ function add_step_output!(simulation, output_directory, name)
                                 :sithick => sea_ice.ice_thickness,
                                 :sisnthick => sea_ice.snow_thickness,
                                 :sitemptop => sea_ice.snow_thermodynamics.top_surface_temperature,
+                                :siu => sea_ice.velocities.u,
+                                :siv => sea_ice.velocities.v,
                                 :hfds => coupled_model.interfaces.net_fluxes.ocean.T,
                                 :wfo => coupled_model.interfaces.net_fluxes.ocean.S,
                                 :JTf => frazil_temperature_flux(coupled_model),
