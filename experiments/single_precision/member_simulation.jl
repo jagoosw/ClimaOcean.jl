@@ -150,7 +150,7 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
     end
     eltype(ocean.grid) == FT || error("the ocean grid is $(eltype(ocean.grid)), not $FT")
 
-    # Every member computes its initial temperature and salinity in double precision on the CPU, so that members of
+    # Every member computes its initial temperature, salinity and sea ice in double precision on the CPU, so that members of
     # both float types and on any device start from the same state: the climatology is interpolated in the single
     # precision of its own grid, and that sum differs in the last bit between the CPU and the GPU. A compensated
     # member in single precision rounds the state to `FT` and puts what the rounding drops into the residuals of
@@ -160,16 +160,20 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
     # the Float64 standard member with the same seed instead, to pair a member with one that started on the GPU
     twin_directory = get(ENV, "SINGLE_PRECISION_INITIAL_STATE", "")
 
+    Oceananigans.defaults.FloatType = Float64
+    initial_grid = ClimaOcean.omip_grid(configuration, CPU())
+    h = Field{Center, Center, Nothing}(initial_grid)
+    ℵ = Field{Center, Center, Nothing}(initial_grid)
+    set!(h, configuration.sea_ice.initial_condition[:sea_ice_thickness])
+    set!(ℵ, configuration.sea_ice.initial_condition[:sea_ice_concentration])
+
     if isempty(twin_directory)
-        Oceananigans.defaults.FloatType = Float64
-        initial_grid = ClimaOcean.omip_grid(configuration, CPU())
         T = CenterField(initial_grid)
         S = CenterField(initial_grid)
         set!(T, Metadatum(:temperature; dataset = configuration.ocean.initial_condition_dataset))
         set!(S, Metadatum(:salinity; dataset = configuration.ocean.initial_condition_dataset))
         ClimaOcean.convert_to_teos10!(T, S)
         ClimaOcean.flatten_polar_cap!(T, S, configuration.grid.polar_cap_latitude)
-        Oceananigans.defaults.FloatType = FT
         T = Array(interior(T))
         S = Array(interior(S))
 
@@ -190,8 +194,13 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
         end
     end
 
-    rounded = (T = FT.(T), S = FT.(S))
-    set!(ocean; rounded...)
+    Oceananigans.defaults.FloatType = FT
+    h = Array(interior(h))
+    ℵ = Array(interior(ℵ))
+
+    rounded = (T = FT.(T), S = FT.(S), h = FT.(h), ℵ = FT.(ℵ))
+    set!(ocean; T = rounded.T, S = rounded.S)
+    set!(sea_ice; h = rounded.h, ℵ = rounded.ℵ)
 
     residuals = ocean.timestepper.residuals
 
@@ -200,7 +209,16 @@ function member_simulation(FT, treatment, member; years, output_directory, name 
         set!(residuals.S, FT.(S .- Float64.(rounded.S)))
     end
 
-    @info "Initial temperature and salinity computed in Float64 on the CPU" twin_directory
+    # The sea ice likewise: its compensated sums hold what the rounding of the concentration and of the ice content
+    # `h * ℵ` drops
+    sea_ice_residuals = sea_ice.timestepper.residuals
+
+    if FT != Float64 && !isnothing(sea_ice_residuals)
+        set!(sea_ice_residuals.ℵ, FT.(ℵ .- Float64.(rounded.ℵ)))
+        set!(sea_ice_residuals.𝓋, FT.(h .* ℵ .- Float64.(rounded.h) .* Float64.(rounded.ℵ)))
+    end
+
+    @info "Initial ocean and sea ice state computed in Float64 on the CPU" twin_directory
 
     conservation_record &&
         add_callback!(simulation, ConservationRecord(simulation.model, joinpath(output_directory, name * "_conservation.jld2")),
